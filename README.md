@@ -66,3 +66,7 @@ docker/cross.sh                                      # run the proved code besid
 - The evaluation tables are Tomasz Michniewski's, from the [Chess Programming Wiki](https://www.chessprogramming.org/Simplified_Evaluation_Function).
 - The tests compare with [python-chess](https://github.com/niklasf/python-chess), which isn't included here.
 - Most of the code and proofs were written by Claude, with Claude Code.
+
+## License
+
+Copyright 2026 Travis Forgach. Under the [Apache License 2.0](LICENSE). `docker/bootstrap.sh` is adapted from Rattle, Copyright 2026 Anthropic PBC, under the same license.
