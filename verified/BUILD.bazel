@@ -1,0 +1,8 @@
+load("//bazel:proofs.bzl", "rattle_logic")
+
+# Rattle's logic, with the rules of chess
+rattle_logic(
+    name = "with_chess",
+    libraries = {"//chess/spec": "Chess"},
+    visibility = ["//chess:__subpackages__"],
+)

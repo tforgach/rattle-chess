@@ -1,0 +1,10 @@
+[workspace]
+members = ["rules", "engine"]
+resolver = "2"
+
+[profile.release]
+# Rattle's Rust dialect panics on overflow, so do the same here.
+overflow-checks = true
+
+[profile.test]
+opt-level = 2

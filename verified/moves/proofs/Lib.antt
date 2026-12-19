@@ -1,0 +1,278 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Boards use
+    after_is, castle_0, castle_1, castle_2, castle_3, castle_4, castle_5, castle_6, castle_7, castle_8, castle_9,
+    legal_0, legal_1, legal_2, legal_3, legal_4, on_the_board, put_is, true_by
+use Chess.Rules as rules
+use Rattle.moves.crate.needs as needs
+pub from Rattle.core.specs.Lemmas.Auto use with_elements as default_tactic
+use Rattle.moves.specs as specs
+from std.Bool use not
+from std.Path use ap, ◌∙◌
+
+mod Boards
+
+pub put-returns {𝓁} : needs.put-returns-goal {𝓁}
+put-returns known = put_is known.args.board.now.cells known.args.s known.args.piece (known.ranges.s-invariant.files, known.ranges.s-invariant.ranks) known.ranges.board-cells-length
+
+pub board_after-returns {𝓁} : needs.board_after-returns-goal {𝓁}
+board_after-returns known =
+    rw (
+      known.put.ensures.value,
+      known.put-left.ensures.value,
+      known.after_capture-cleared.ensures.value,
+      known.arrives.ensures.value
+    ) (after_is (specs.position known.args.p.now) (specs.move known.args.m))
+
+pub castles_at-returns-then-not-king_home {𝓁} : needs.castles_at-returns-then-not-king_home-goal {𝓁}
+castles_at-returns-then-not-king_home known =
+    castle_0
+      (rules.same_square (specs.square known.args.a) (rules.at 5 known.args.rank))
+      (rules.same_square (specs.square known.args.b) (rules.at known.args.goes_to known.args.rank))
+      (rules.has_piece (specs.position known.args.p.now).board (rules.at 5 known.args.rank) (specs.position known.args.p.now).turn rules.king)
+      (rules.has_piece (specs.position known.args.p.now).board (rules.at known.args.rook_file known.args.rank) (specs.position known.args.p.now).turn rules.rook)
+      (rules.may_castle (specs.position known.args.p.now).rights (specs.position known.args.p.now).turn known.args.king_side)
+      (rules.clear_path (specs.position known.args.p.now).board (rules.at 5 known.args.rank) (rules.at known.args.rook_file known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at 5 known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at known.args.crosses known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at known.args.goes_to known.args.rank))
+      (true_by known.same_square-king_home.ensures.value known.if-not-king_home.is)
+
+pub castles_at-returns-then-not-king_lands {𝓁} : needs.castles_at-returns-then-not-king_lands-goal {𝓁}
+castles_at-returns-then-not-king_lands known =
+    castle_1
+      (rules.same_square (specs.square known.args.a) (rules.at 5 known.args.rank))
+      (rules.same_square (specs.square known.args.b) (rules.at known.args.goes_to known.args.rank))
+      (rules.has_piece (specs.position known.args.p.now).board (rules.at 5 known.args.rank) (specs.position known.args.p.now).turn rules.king)
+      (rules.has_piece (specs.position known.args.p.now).board (rules.at known.args.rook_file known.args.rank) (specs.position known.args.p.now).turn rules.rook)
+      (rules.may_castle (specs.position known.args.p.now).rights (specs.position known.args.p.now).turn known.args.king_side)
+      (rules.clear_path (specs.position known.args.p.now).board (rules.at 5 known.args.rank) (rules.at known.args.rook_file known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at 5 known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at known.args.crosses known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at known.args.goes_to known.args.rank))
+      (true_by known.same_square-king_home.ensures.value known.if-not-king_home.is)
+      (true_by known.same_square-king_lands.ensures.value known.if-not-king_lands.is)
+
+pub castles_at-returns-then-not-has_king {𝓁} : needs.castles_at-returns-then-not-has_king-goal {𝓁}
+castles_at-returns-then-not-has_king known =
+    castle_2
+      (rules.same_square (specs.square known.args.a) (rules.at 5 known.args.rank))
+      (rules.same_square (specs.square known.args.b) (rules.at known.args.goes_to known.args.rank))
+      (rules.has_piece (specs.position known.args.p.now).board (rules.at 5 known.args.rank) (specs.position known.args.p.now).turn rules.king)
+      (rules.has_piece (specs.position known.args.p.now).board (rules.at known.args.rook_file known.args.rank) (specs.position known.args.p.now).turn rules.rook)
+      (rules.may_castle (specs.position known.args.p.now).rights (specs.position known.args.p.now).turn known.args.king_side)
+      (rules.clear_path (specs.position known.args.p.now).board (rules.at 5 known.args.rank) (rules.at known.args.rook_file known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at 5 known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at known.args.crosses known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at known.args.goes_to known.args.rank))
+      (true_by known.same_square-king_home.ensures.value known.if-not-king_home.is)
+      (true_by known.same_square-king_lands.ensures.value known.if-not-king_lands.is)
+      (true_by known.has_piece-has_king.ensures.value known.if-not-has_king.is)
+
+pub castles_at-returns-then-not-has_rook {𝓁} : needs.castles_at-returns-then-not-has_rook-goal {𝓁}
+castles_at-returns-then-not-has_rook known =
+    castle_3
+      (rules.same_square (specs.square known.args.a) (rules.at 5 known.args.rank))
+      (rules.same_square (specs.square known.args.b) (rules.at known.args.goes_to known.args.rank))
+      (rules.has_piece (specs.position known.args.p.now).board (rules.at 5 known.args.rank) (specs.position known.args.p.now).turn rules.king)
+      (rules.has_piece (specs.position known.args.p.now).board (rules.at known.args.rook_file known.args.rank) (specs.position known.args.p.now).turn rules.rook)
+      (rules.may_castle (specs.position known.args.p.now).rights (specs.position known.args.p.now).turn known.args.king_side)
+      (rules.clear_path (specs.position known.args.p.now).board (rules.at 5 known.args.rank) (rules.at known.args.rook_file known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at 5 known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at known.args.crosses known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at known.args.goes_to known.args.rank))
+      (true_by known.same_square-king_home.ensures.value known.if-not-king_home.is)
+      (true_by known.same_square-king_lands.ensures.value known.if-not-king_lands.is)
+      (true_by known.has_piece-has_king.ensures.value known.if-not-has_king.is)
+      (true_by known.has_piece-has_rook.ensures.value known.if-not-has_rook.is)
+
+pub castles_at-returns-then-not-has_right {𝓁} : needs.castles_at-returns-then-not-has_right-goal {𝓁}
+castles_at-returns-then-not-has_right known =
+    castle_4
+      (rules.same_square (specs.square known.args.a) (rules.at 5 known.args.rank))
+      (rules.same_square (specs.square known.args.b) (rules.at known.args.goes_to known.args.rank))
+      (rules.has_piece (specs.position known.args.p.now).board (rules.at 5 known.args.rank) (specs.position known.args.p.now).turn rules.king)
+      (rules.has_piece (specs.position known.args.p.now).board (rules.at known.args.rook_file known.args.rank) (specs.position known.args.p.now).turn rules.rook)
+      (rules.may_castle (specs.position known.args.p.now).rights (specs.position known.args.p.now).turn known.args.king_side)
+      (rules.clear_path (specs.position known.args.p.now).board (rules.at 5 known.args.rank) (rules.at known.args.rook_file known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at 5 known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at known.args.crosses known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at known.args.goes_to known.args.rank))
+      (true_by known.same_square-king_home.ensures.value known.if-not-king_home.is)
+      (true_by known.same_square-king_lands.ensures.value known.if-not-king_lands.is)
+      (true_by known.has_piece-has_king.ensures.value known.if-not-has_king.is)
+      (true_by known.has_piece-has_rook.ensures.value known.if-not-has_rook.is)
+      (true_by known.may_castle-has_right.ensures.value known.if-not-has_right.is)
+
+pub castles_at-returns-then-not-is_clear {𝓁} : needs.castles_at-returns-then-not-is_clear-goal {𝓁}
+castles_at-returns-then-not-is_clear known =
+    castle_5
+      (rules.same_square (specs.square known.args.a) (rules.at 5 known.args.rank))
+      (rules.same_square (specs.square known.args.b) (rules.at known.args.goes_to known.args.rank))
+      (rules.has_piece (specs.position known.args.p.now).board (rules.at 5 known.args.rank) (specs.position known.args.p.now).turn rules.king)
+      (rules.has_piece (specs.position known.args.p.now).board (rules.at known.args.rook_file known.args.rank) (specs.position known.args.p.now).turn rules.rook)
+      (rules.may_castle (specs.position known.args.p.now).rights (specs.position known.args.p.now).turn known.args.king_side)
+      (rules.clear_path (specs.position known.args.p.now).board (rules.at 5 known.args.rank) (rules.at known.args.rook_file known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at 5 known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at known.args.crosses known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at known.args.goes_to known.args.rank))
+      (true_by known.same_square-king_home.ensures.value known.if-not-king_home.is)
+      (true_by known.same_square-king_lands.ensures.value known.if-not-king_lands.is)
+      (true_by known.has_piece-has_king.ensures.value known.if-not-has_king.is)
+      (true_by known.has_piece-has_rook.ensures.value known.if-not-has_rook.is)
+      (true_by known.may_castle-has_right.ensures.value known.if-not-has_right.is)
+      (true_by known.clear_path-is_clear.ensures.value known.if-not-is_clear.is)
+
+pub castles_at-returns-then-not-safe_start {𝓁} : needs.castles_at-returns-then-not-safe_start-goal {𝓁}
+castles_at-returns-then-not-safe_start known =
+    castle_6
+      (rules.same_square (specs.square known.args.a) (rules.at 5 known.args.rank))
+      (rules.same_square (specs.square known.args.b) (rules.at known.args.goes_to known.args.rank))
+      (rules.has_piece (specs.position known.args.p.now).board (rules.at 5 known.args.rank) (specs.position known.args.p.now).turn rules.king)
+      (rules.has_piece (specs.position known.args.p.now).board (rules.at known.args.rook_file known.args.rank) (specs.position known.args.p.now).turn rules.rook)
+      (rules.may_castle (specs.position known.args.p.now).rights (specs.position known.args.p.now).turn known.args.king_side)
+      (rules.clear_path (specs.position known.args.p.now).board (rules.at 5 known.args.rank) (rules.at known.args.rook_file known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at 5 known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at known.args.crosses known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at known.args.goes_to known.args.rank))
+      (true_by known.same_square-king_home.ensures.value known.if-not-king_home.is)
+      (true_by known.same_square-king_lands.ensures.value known.if-not-king_lands.is)
+      (true_by known.has_piece-has_king.ensures.value known.if-not-has_king.is)
+      (true_by known.has_piece-has_rook.ensures.value known.if-not-has_rook.is)
+      (true_by known.may_castle-has_right.ensures.value known.if-not-has_right.is)
+      (true_by known.clear_path-is_clear.ensures.value known.if-not-is_clear.is)
+      (true_by known.is_safe-safe_start.ensures.value known.if-not-safe_start.is)
+
+pub castles_at-returns-then-not-safe_crossing {𝓁} : needs.castles_at-returns-then-not-safe_crossing-goal {𝓁}
+castles_at-returns-then-not-safe_crossing known =
+    castle_7
+      (rules.same_square (specs.square known.args.a) (rules.at 5 known.args.rank))
+      (rules.same_square (specs.square known.args.b) (rules.at known.args.goes_to known.args.rank))
+      (rules.has_piece (specs.position known.args.p.now).board (rules.at 5 known.args.rank) (specs.position known.args.p.now).turn rules.king)
+      (rules.has_piece (specs.position known.args.p.now).board (rules.at known.args.rook_file known.args.rank) (specs.position known.args.p.now).turn rules.rook)
+      (rules.may_castle (specs.position known.args.p.now).rights (specs.position known.args.p.now).turn known.args.king_side)
+      (rules.clear_path (specs.position known.args.p.now).board (rules.at 5 known.args.rank) (rules.at known.args.rook_file known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at 5 known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at known.args.crosses known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at known.args.goes_to known.args.rank))
+      (true_by known.same_square-king_home.ensures.value known.if-not-king_home.is)
+      (true_by known.same_square-king_lands.ensures.value known.if-not-king_lands.is)
+      (true_by known.has_piece-has_king.ensures.value known.if-not-has_king.is)
+      (true_by known.has_piece-has_rook.ensures.value known.if-not-has_rook.is)
+      (true_by known.may_castle-has_right.ensures.value known.if-not-has_right.is)
+      (true_by known.clear_path-is_clear.ensures.value known.if-not-is_clear.is)
+      (true_by known.is_safe-safe_start.ensures.value known.if-not-safe_start.is)
+      (true_by known.is_safe-safe_crossing.ensures.value known.if-not-safe_crossing.is)
+
+pub castles_at-returns-then-not-safe_end {𝓁} : needs.castles_at-returns-then-not-safe_end-goal {𝓁}
+castles_at-returns-then-not-safe_end known =
+    castle_8
+      (rules.same_square (specs.square known.args.a) (rules.at 5 known.args.rank))
+      (rules.same_square (specs.square known.args.b) (rules.at known.args.goes_to known.args.rank))
+      (rules.has_piece (specs.position known.args.p.now).board (rules.at 5 known.args.rank) (specs.position known.args.p.now).turn rules.king)
+      (rules.has_piece (specs.position known.args.p.now).board (rules.at known.args.rook_file known.args.rank) (specs.position known.args.p.now).turn rules.rook)
+      (rules.may_castle (specs.position known.args.p.now).rights (specs.position known.args.p.now).turn known.args.king_side)
+      (rules.clear_path (specs.position known.args.p.now).board (rules.at 5 known.args.rank) (rules.at known.args.rook_file known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at 5 known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at known.args.crosses known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at known.args.goes_to known.args.rank))
+      (true_by known.same_square-king_home.ensures.value known.if-not-king_home.is)
+      (true_by known.same_square-king_lands.ensures.value known.if-not-king_lands.is)
+      (true_by known.has_piece-has_king.ensures.value known.if-not-has_king.is)
+      (true_by known.has_piece-has_rook.ensures.value known.if-not-has_rook.is)
+      (true_by known.may_castle-has_right.ensures.value known.if-not-has_right.is)
+      (true_by known.clear_path-is_clear.ensures.value known.if-not-is_clear.is)
+      (true_by known.is_safe-safe_start.ensures.value known.if-not-safe_start.is)
+      (true_by known.is_safe-safe_crossing.ensures.value known.if-not-safe_crossing.is)
+      (true_by known.is_safe-safe_end.ensures.value known.if-not-safe_end.is)
+
+pub castles_at-returns {𝓁} : needs.castles_at-returns-goal {𝓁}
+castles_at-returns known =
+    castle_9
+      (rules.same_square (specs.square known.args.a) (rules.at 5 known.args.rank))
+      (rules.same_square (specs.square known.args.b) (rules.at known.args.goes_to known.args.rank))
+      (rules.has_piece (specs.position known.args.p.now).board (rules.at 5 known.args.rank) (specs.position known.args.p.now).turn rules.king)
+      (rules.has_piece (specs.position known.args.p.now).board (rules.at known.args.rook_file known.args.rank) (specs.position known.args.p.now).turn rules.rook)
+      (rules.may_castle (specs.position known.args.p.now).rights (specs.position known.args.p.now).turn known.args.king_side)
+      (rules.clear_path (specs.position known.args.p.now).board (rules.at 5 known.args.rank) (rules.at known.args.rook_file known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at 5 known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at known.args.crosses known.args.rank))
+      (specs.is_safe (specs.position known.args.p.now) (rules.at known.args.goes_to known.args.rank))
+      (true_by known.same_square-king_home.ensures.value known.if-not-king_home.is)
+      (true_by known.same_square-king_lands.ensures.value known.if-not-king_lands.is)
+      (true_by known.has_piece-has_king.ensures.value known.if-not-has_king.is)
+      (true_by known.has_piece-has_rook.ensures.value known.if-not-has_rook.is)
+      (true_by known.may_castle-has_right.ensures.value known.if-not-has_right.is)
+      (true_by known.clear_path-is_clear.ensures.value known.if-not-is_clear.is)
+      (true_by known.is_safe-safe_start.ensures.value known.if-not-safe_start.is)
+      (true_by known.is_safe-safe_crossing.ensures.value known.if-not-safe_crossing.is)
+      (true_by known.is_safe-safe_end.ensures.value known.if-not-safe_end.is)
+
+pub legal-returns-then-not-moves_own {𝓁} : needs.legal-returns-then-not-moves_own-goal {𝓁}
+legal-returns-then-not-moves_own known =
+    legal_0
+      (rules.on_board (specs.move known.args.m).from_square)
+      (rules.on_board (specs.move known.args.m).to_square)
+      (rules.has_color (specs.position known.args.p.now).board (specs.move known.args.m).from_square (specs.position known.args.p.now).turn)
+      (rules.has_color (specs.position known.args.p.now).board (specs.move known.args.m).to_square (specs.position known.args.p.now).turn)
+      (rules.moves_like (specs.position known.args.p.now) (specs.move known.args.m).from_square (specs.move known.args.m).to_square)
+      (rules.promotion_fits (specs.position known.args.p.now) (specs.move known.args.m))
+      (rules.in_check (rules.board_after (specs.position known.args.p.now) (specs.move known.args.m)) (specs.position known.args.p.now).turn)
+      (on_the_board known.args.m.from_square (known.ranges.m-from_square-invariant.files, known.ranges.m-from_square-invariant.ranks))
+      (on_the_board known.args.m.to_square (known.ranges.m-to_square-invariant.files, known.ranges.m-to_square-invariant.ranks))
+      (true_by known.has_color-moves_own.ensures.value known.if-not-moves_own.is)
+
+pub legal-returns-then-takes_own {𝓁} : needs.legal-returns-then-takes_own-goal {𝓁}
+legal-returns-then-takes_own known =
+    legal_1
+      (rules.on_board (specs.move known.args.m).from_square)
+      (rules.on_board (specs.move known.args.m).to_square)
+      (rules.has_color (specs.position known.args.p.now).board (specs.move known.args.m).from_square (specs.position known.args.p.now).turn)
+      (rules.has_color (specs.position known.args.p.now).board (specs.move known.args.m).to_square (specs.position known.args.p.now).turn)
+      (rules.moves_like (specs.position known.args.p.now) (specs.move known.args.m).from_square (specs.move known.args.m).to_square)
+      (rules.promotion_fits (specs.position known.args.p.now) (specs.move known.args.m))
+      (rules.in_check (rules.board_after (specs.position known.args.p.now) (specs.move known.args.m)) (specs.position known.args.p.now).turn)
+      (on_the_board known.args.m.from_square (known.ranges.m-from_square-invariant.files, known.ranges.m-from_square-invariant.ranks))
+      (on_the_board known.args.m.to_square (known.ranges.m-to_square-invariant.files, known.ranges.m-to_square-invariant.ranks))
+      (true_by known.has_color-moves_own.ensures.value known.if-not-moves_own.is)
+      (true_by known.has_color-takes_own.ensures.value known.if-takes_own.is)
+
+pub legal-returns-then-not-moves_well {𝓁} : needs.legal-returns-then-not-moves_well-goal {𝓁}
+legal-returns-then-not-moves_well known =
+    legal_2
+      (rules.on_board (specs.move known.args.m).from_square)
+      (rules.on_board (specs.move known.args.m).to_square)
+      (rules.has_color (specs.position known.args.p.now).board (specs.move known.args.m).from_square (specs.position known.args.p.now).turn)
+      (rules.has_color (specs.position known.args.p.now).board (specs.move known.args.m).to_square (specs.position known.args.p.now).turn)
+      (rules.moves_like (specs.position known.args.p.now) (specs.move known.args.m).from_square (specs.move known.args.m).to_square)
+      (rules.promotion_fits (specs.position known.args.p.now) (specs.move known.args.m))
+      (rules.in_check (rules.board_after (specs.position known.args.p.now) (specs.move known.args.m)) (specs.position known.args.p.now).turn)
+      (on_the_board known.args.m.from_square (known.ranges.m-from_square-invariant.files, known.ranges.m-from_square-invariant.ranks))
+      (on_the_board known.args.m.to_square (known.ranges.m-to_square-invariant.files, known.ranges.m-to_square-invariant.ranks))
+      (true_by known.has_color-moves_own.ensures.value known.if-not-moves_own.is)
+      (true_by known.has_color-takes_own.ensures.value known.if-takes_own.is)
+      (true_by known.moves_like-moves_well.ensures.value known.if-not-moves_well.is)
+
+pub legal-returns-then-not-promotes_well {𝓁} : needs.legal-returns-then-not-promotes_well-goal {𝓁}
+legal-returns-then-not-promotes_well known =
+    legal_3
+      (rules.on_board (specs.move known.args.m).from_square)
+      (rules.on_board (specs.move known.args.m).to_square)
+      (rules.has_color (specs.position known.args.p.now).board (specs.move known.args.m).from_square (specs.position known.args.p.now).turn)
+      (rules.has_color (specs.position known.args.p.now).board (specs.move known.args.m).to_square (specs.position known.args.p.now).turn)
+      (rules.moves_like (specs.position known.args.p.now) (specs.move known.args.m).from_square (specs.move known.args.m).to_square)
+      (rules.promotion_fits (specs.position known.args.p.now) (specs.move known.args.m))
+      (rules.in_check (rules.board_after (specs.position known.args.p.now) (specs.move known.args.m)) (specs.position known.args.p.now).turn)
+      (on_the_board known.args.m.from_square (known.ranges.m-from_square-invariant.files, known.ranges.m-from_square-invariant.ranks))
+      (on_the_board known.args.m.to_square (known.ranges.m-to_square-invariant.files, known.ranges.m-to_square-invariant.ranks))
+      (true_by known.has_color-moves_own.ensures.value known.if-not-moves_own.is)
+      (true_by known.has_color-takes_own.ensures.value known.if-takes_own.is)
+      (true_by known.moves_like-moves_well.ensures.value known.if-not-moves_well.is)
+      (true_by known.promotion_fits-promotes_well.ensures.value known.if-not-promotes_well.is)
+
+pub legal-returns {𝓁} : needs.legal-returns-goal {𝓁}
+legal-returns known =
+    ap not known.in_check-exposed.ensures.value
+      ∙ ap (λ it. not (rules.in_check it (specs.position known.args.p.now).turn)) known.board_after-board.ensures.value
+      ∙ legal_4 (rules.on_board (specs.move known.args.m).from_square) (rules.on_board (specs.move known.args.m).to_square) (rules.has_color (specs.position known.args.p.now).board (specs.move known.args.m).from_square (specs.position known.args.p.now).turn) (rules.has_color (specs.position known.args.p.now).board (specs.move known.args.m).to_square (specs.position known.args.p.now).turn) (rules.moves_like (specs.position known.args.p.now) (specs.move known.args.m).from_square (specs.move known.args.m).to_square) (rules.promotion_fits (specs.position known.args.p.now) (specs.move known.args.m)) (rules.in_check (rules.board_after (specs.position known.args.p.now) (specs.move known.args.m)) (specs.position known.args.p.now).turn) (on_the_board known.args.m.from_square (known.ranges.m-from_square-invariant.files, known.ranges.m-from_square-invariant.ranks)) (on_the_board known.args.m.to_square (known.ranges.m-to_square-invariant.files, known.ranges.m-to_square-invariant.ranks)) (true_by known.has_color-moves_own.ensures.value known.if-not-moves_own.is) (true_by known.has_color-takes_own.ensures.value known.if-takes_own.is) (true_by known.moves_like-moves_well.ensures.value known.if-not-moves_well.is) (true_by known.promotion_fits-promotes_well.ensures.value known.if-not-promotes_well.is)

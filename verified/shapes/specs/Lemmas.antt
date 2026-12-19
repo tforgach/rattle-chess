@@ -1,0 +1,2 @@
+-- For loops that try the numbers 1 to 8 in turn, as the rules' `any_of` does
+pub mod Scan

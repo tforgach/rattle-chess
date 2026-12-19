@@ -1,0 +1,40 @@
+from Prim.Native.Nat use ℕ
+from std.Bool use cond
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+
+pub use Chess.Rules as rules
+pub from Rattle.moves.specs use move, position, square
+use Rattle.moves.types as types
+
+abbrev pub moves : List types.Move → List rules.Move
+moves = map move
+
+-- What each function of the code adds to the list
+abbrev pub gather : List ℕ → (ℕ → List rules.Move) → List rules.Move
+gather [] _ = []
+gather (n ∷ rest) f = f n ++ gather rest f
+
+abbrev pub if_legal : rules.Position → rules.Move → List rules.Move
+if_legal p m = cond (rules.legal p m) [ m ] []
+
+abbrev pub choice : rules.Position → (a b : rules.Square) → Option rules.Kind → List rules.Move
+choice p a b it = if_legal p (record { from_square = a; to_square = b; promotion = it })
+
+abbrev pub choices : rules.Position → (a b : rules.Square) → List rules.Move
+choices p a b =
+    choice p a b none
+      ++ (choice p a b (some rules.queen)
+        ++ (choice p a b (some rules.rook) ++ (choice p a b (some rules.bishop) ++ choice p a b (some rules.knight))))
+
+abbrev pub to_file : rules.Position → rules.Square → ℕ → List rules.Move
+to_file p a file = gather rules.one_to_eight λ rank. choices p a (rules.at file rank)
+
+abbrev pub to_all : rules.Position → rules.Square → List rules.Move
+to_all p a = gather rules.one_to_eight (to_file p a)
+
+abbrev pub from_file : rules.Position → ℕ → List rules.Move
+from_file p file = gather rules.one_to_eight λ rank. to_all p (rules.at file rank)
+
+abbrev pub from_all : rules.Position → List rules.Move
+from_all p = gather rules.one_to_eight (from_file p)

@@ -1,0 +1,26 @@
+use Chess.Rules as rules
+from Prim.Native.Nat use ℕ, zero
+use Rattle.moves.types as types
+from Rattle.moves.specs use move
+from native.List use get_elem?, length
+from std.Bool use Bool, false, true
+from std.List use List, Mem, [], map, mem-cast, mem-cons_self, not-mem-nil, ◌∷◌
+from std.Logic use ◌↔◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌≡◌
+
+abbrev pub Lists : rules.Position → List types.Move → Type 0
+Lists p all = (m : rules.Move) → Mem m (map move all) ↔ (rules.legal p m ≡ true)
+
+pub first_is_in : (all : List types.Move) (m : types.Move) → get_elem? all 0 ≡ some m → Mem (move m) (map move all)
+first_is_in [] m is = absurd cc
+first_is_in (x ∷ rest) m is = let same : m ≡ x = cc in mem-cast (ap move same) mem-cons_self
+
+pub none_is_legal : (p : rules.Position) (all : List types.Move) → length all ≡ 0 → Lists p all →
+    (m : rules.Move) → rules.legal p m ≡ false
+none_is_legal p [] empty lists m = decide (rules.legal p m) refl
+  where
+    decide : (answer : Bool) → rules.legal p m ≡ answer → rules.legal p m ≡ false
+    decide false is = is
+    decide true is = absurd (not-mem-nil ((lists m).1 is))
+none_is_legal p (x ∷ rest) empty lists m = absurd omega

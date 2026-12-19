@@ -1,0 +1,419 @@
+-- THE RULES OF CHESS
+--
+-- Everything that we prove about the engine rests on this file: a proof says that
+-- the engine follows these rules, and only a reader can say that these are chess.
+-- Numbers such as (3.7) are articles of the FIDE Laws of Chess.
+--
+-- How to read it. `name : A → B → Bool` says that `name` takes an A and a B, and
+-- answers yes or no. The lines below it give the answer, often one for each case.
+-- `&&` is and, `||` is or, `not` is not, and `cond test a b` is a if the test
+-- holds, and b otherwise. `_` stands for anything.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
+from native.Bool use eqb, leb
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, Mem, [], ◌∷◌
+from std.Logic use ◌↔◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+-- ---- The pieces and the board
+
+pub data Color : Type 0 where
+  white : Color
+  black : Color
+
+pub data Kind : Type 0 where
+  pawn : Kind
+  knight : Kind
+  bishop : Kind
+  rook : Kind
+  queen : Kind
+  king : Kind
+
+pub record Piece : Type 0 where
+  pub color : Color
+  pub kind : Kind
+
+-- Files a to h are 1 to 8, and ranks are 1 to 8 as printed on a board. So e4 is
+-- file 5, rank 4.
+pub record Square : Type 0 where
+  pub file : ℕ
+  pub rank : ℕ
+
+abbrev pub at : (file rank : ℕ) → Square
+at file rank = record { file = file; rank = rank }
+
+-- What stands on each square, if anything
+abbrev pub Board : Type 0
+Board = Square → Option Piece
+
+abbrev pub other : Color → Color
+other white = black
+other black = white
+
+abbrev pub same_color : Color → Color → Bool
+same_color white white = true
+same_color black black = true
+same_color _ _ = false
+
+abbrev pub same_kind : Kind → Kind → Bool
+same_kind pawn pawn = true
+same_kind knight knight = true
+same_kind bishop bishop = true
+same_kind rook rook = true
+same_kind queen queen = true
+same_kind king king = true
+same_kind _ _ = false
+
+abbrev pub same_square : Square → Square → Bool
+same_square a b = eqb a.file b.file && eqb a.rank b.rank
+
+abbrev pub on_board : Square → Bool
+on_board s = (leb 1 s.file && leb s.file 8) && (leb 1 s.rank && leb s.rank 8)
+
+abbrev pub is_empty : Board → Square → Bool
+is_empty board s = empty (board s)
+  where
+    empty : Option Piece → Bool
+    empty none = true
+    empty (some _) = false
+
+-- Whether a piece of this color stands there
+abbrev pub has_color : Board → Square → Color → Bool
+has_color board s color = has (board s)
+  where
+    has : Option Piece → Bool
+    has none = false
+    has (some piece) = same_color piece.color color
+
+-- Whether exactly this piece stands there
+abbrev pub has_piece : Board → Square → Color → Kind → Bool
+has_piece board s color kind = has (board s)
+  where
+    has : Option Piece → Bool
+    has none = false
+    has (some piece) = same_color piece.color color && same_kind piece.kind kind
+
+-- ---- Asking about every square
+
+abbrev pub any_of : List ℕ → (ℕ → Bool) → Bool
+any_of [] _ = false
+any_of (n ∷ rest) test = test n || any_of rest test
+
+abbrev pub one_to_eight : List ℕ
+one_to_eight = [ 1, 2, 3, 4, 5, 6, 7, 8 ]
+
+-- Whether the test holds for some square, or for all of them
+abbrev pub some_square : (Square → Bool) → Bool
+some_square test = any_of one_to_eight λ file. any_of one_to_eight λ rank. test (at file rank)
+
+abbrev pub every_square : (Square → Bool) → Bool
+every_square test = not (some_square λ s. not (test s))
+
+-- ---- The shapes of moves
+
+-- How far apart two numbers are. Subtraction stops at 0, so one side is always 0.
+abbrev pub apart : ℕ → ℕ → ℕ
+apart x y = (x - y) + (y - x)
+
+-- (3.3) Along a file or a rank
+abbrev pub straight : Square → Square → Bool
+straight a b = not (same_square a b) && (eqb a.file b.file || eqb a.rank b.rank)
+
+-- (3.2) As many files as ranks
+abbrev pub diagonal : Square → Square → Bool
+diagonal a b = not (same_square a b) && eqb (apart a.file b.file) (apart a.rank b.rank)
+
+-- (3.6) Two one way, and one the other
+abbrev pub knight_jump : Square → Square → Bool
+knight_jump a b =
+    (eqb (apart a.file b.file) 1 && eqb (apart a.rank b.rank) 2)
+      || (eqb (apart a.file b.file) 2 && eqb (apart a.rank b.rank) 1)
+
+-- (3.8.1) To an adjoining square
+abbrev pub king_step : Square → Square → Bool
+king_step a b =
+    not (same_square a b) && (leb (apart a.file b.file) 1 && leb (apart a.rank b.rank) 1)
+
+-- Whether b is this many ranks ahead of a, as this color sees it
+abbrev pub ahead : Color → ℕ → Square → Square → Bool
+ahead white ranks a b = eqb b.rank (a.rank + ranks)
+ahead black ranks a b = eqb a.rank (b.rank + ranks)
+
+-- (3.7.3) One ahead on an adjacent file
+abbrev pub pawn_capture : Color → Square → Square → Bool
+pawn_capture color a b = eqb (apart a.file b.file) 1 && ahead color 1 a b
+
+-- Whether s lies strictly between a and b, on the line that joins them: it is
+-- inside the box with corners a and b, and on the diagonal if they share one.
+abbrev pub between : Square → Square → Square → Bool
+between a b s =
+    (not (same_square s a) && not (same_square s b))
+      && ((eqb (apart a.file s.file + apart s.file b.file) (apart a.file b.file)
+        && eqb (apart a.rank s.rank + apart s.rank b.rank) (apart a.rank b.rank))
+        && (straight a b || diagonal a s))
+
+-- (3.5) A queen, a rook or a bishop can't jump over anything.
+abbrev pub clear_path : Board → Square → Square → Bool
+clear_path board a b = every_square λ s. not (between a b s) || is_empty board s
+
+-- ---- Attacks and check
+
+-- (3.1.2) Whether the piece on a attacks b. It does even if it is pinned.
+abbrev pub attacks : Board → Square → Square → Bool
+attacks board a b = by (board a)
+  where
+    reaches : Color → Kind → Bool
+    reaches color pawn = pawn_capture color a b
+    reaches _ knight = knight_jump a b
+    reaches _ bishop = diagonal a b && clear_path board a b
+    reaches _ rook = straight a b && clear_path board a b
+    reaches _ queen = (straight a b || diagonal a b) && clear_path board a b
+    reaches _ king = king_step a b
+    by : Option Piece → Bool
+    by none = false
+    by (some piece) = reaches piece.color piece.kind
+
+-- Whether any piece of this color attacks the square
+abbrev pub attacked_by : Board → Color → Square → Bool
+attacked_by board color b = some_square λ a. has_color board a color && attacks board a b
+
+-- (3.9.1) Whether this color's king is attacked
+abbrev pub in_check : Board → Color → Bool
+in_check board color =
+    some_square λ s. has_piece board s color king && attacked_by board (other color) s
+
+-- ---- Positions and moves
+
+-- Whether each side may still castle, as its king and that rook haven't moved
+pub record Rights : Type 0 where
+  pub white_king_side : Bool
+  pub white_queen_side : Bool
+  pub black_king_side : Bool
+  pub black_queen_side : Bool
+
+pub record Position : Type 0 where
+  pub board : Board
+  pub turn : Color
+  pub rights : Rights
+  -- The square that a pawn jumped over, if the last move was a pawn's two squares
+  pub jumped : Option Square
+
+-- Castling is written as the king's move, and en passant as the capturing pawn's.
+pub record Move : Type 0 where
+  pub from_square : Square
+  pub to_square : Square
+  pub promotion : Option Kind
+
+abbrev pub is_jumped : Position → Square → Bool
+is_jumped p s = matches p.jumped
+  where
+    matches : Option Square → Bool
+    matches none = false
+    matches (some it) = same_square it s
+
+abbrev pub first_rank : Color → ℕ
+first_rank white = 1
+first_rank black = 8
+
+abbrev pub pawn_rank : Color → ℕ
+pawn_rank white = 2
+pawn_rank black = 7
+
+-- ---- Pawns
+
+-- (3.7.2) Two squares, from where the pawn began and over an empty square
+abbrev pub is_double_step : Color → Square → Square → Bool
+is_double_step color a b =
+    (eqb a.file b.file && eqb a.rank (pawn_rank color)) && ahead color 2 a b
+
+abbrev pub pawn_move : Position → Square → Square → Bool
+pawn_move p a b =
+    -- (3.7.1) One square forward, to an empty square
+    ((eqb a.file b.file && ahead p.turn 1 a b) && is_empty p.board b)
+      -- (3.7.2) Two squares forward, both empty
+      || ((is_double_step p.turn a b && clear_path p.board a b) && is_empty p.board b)
+      -- (3.7.3) A capture, or en passant if an enemy pawn has just jumped over b
+      || (pawn_capture p.turn a b && (has_color p.board b (other p.turn) || is_jumped p b))
+
+-- (3.7.3.3) A pawn that gets to the last rank has to become a queen, a rook, a
+-- bishop or a knight. Nothing else promotes.
+abbrev pub promotion_fits : Position → Move → Bool
+promotion_fits p m = fits m.promotion
+  where
+    promotes : Bool
+    promotes = has_piece p.board m.from_square p.turn pawn
+        && eqb m.to_square.rank (first_rank (other p.turn))
+    allowed : Kind → Bool
+    allowed pawn = false
+    allowed king = false
+    allowed _ = true
+    fits : Option Kind → Bool
+    fits none = not promotes
+    fits (some kind) = promotes && allowed kind
+
+-- ---- Castling (3.8.2)
+
+abbrev pub may_castle : Rights → Color → (king_side : Bool) → Bool
+may_castle r white true = r.white_king_side
+may_castle r white false = r.white_queen_side
+may_castle r black true = r.black_king_side
+may_castle r black false = r.black_queen_side
+
+-- On one side of the board: the king goes from the e-file to `goes_to` over
+-- `crosses`, and the rook starts on `rook_file`.
+abbrev pub castles_on :
+    Position → (king_side : Bool) → (rook_file crosses goes_to : ℕ) → Square → Square → Bool
+castles_on p king_side rook_file crosses goes_to a b =
+    (same_square a (home 5) && same_square b (home goes_to))
+      && (has_piece p.board (home 5) p.turn king && has_piece p.board (home rook_file) p.turn rook)
+      -- Neither has moved,
+      && may_castle p.rights p.turn king_side
+      -- nothing stands between them,
+      && clear_path p.board (home 5) (home rook_file)
+      -- and the king isn't in check, and neither crosses nor enters an attacked square.
+      && (safe 5 && safe crosses && safe goes_to)
+  where
+    home : ℕ → Square
+    home file = at file (first_rank p.turn)
+    safe : ℕ → Bool
+    safe file = not (attacked_by p.board (other p.turn) (home file))
+
+abbrev pub castles : Position → Square → Square → Bool
+castles p a b = castles_on p true 8 6 7 a b || castles_on p false 1 4 3 a b
+
+-- ---- What a move does
+
+-- The board after a move: what stands on each square s
+abbrev pub board_after : Position → Move → Board
+board_after p m s =
+    cond (same_square s b) arrives (
+      cond (same_square s a || (is_en_passant && same_square s (at b.file a.rank))) none (
+        cond (king_castles && same_square s (at rook_from a.rank)) none (
+          cond (king_castles && same_square s (at rook_to a.rank)) (p.board (at rook_from a.rank))
+            (p.board s))))
+  where
+    a : Square
+    a = m.from_square
+    b : Square
+    b = m.to_square
+    -- The piece that moved, or what it became
+    arrives : Option Piece
+    arrives = became m.promotion
+      where
+        became : Option Kind → Option Piece
+        became none = p.board a
+        became (some kind) = some (record { color = p.turn; kind = kind })
+    -- The captured pawn stands beside where the capturing one began.
+    is_en_passant : Bool
+    is_en_passant = has_piece p.board a p.turn pawn && (pawn_capture p.turn a b && is_jumped p b)
+    -- The rook goes to the king's other side.
+    king_castles : Bool
+    king_castles = has_piece p.board a p.turn king && eqb (apart a.file b.file) 2
+    rook_from : ℕ
+    rook_from = cond (leb b.file 4) 1 8
+    rook_to : ℕ
+    rook_to = cond (leb b.file 4) 4 6
+
+-- A right is lost when anything leaves or reaches the king's or that rook's square.
+abbrev pub rights_after : Rights → Move → Rights
+rights_after r m = record {
+  white_king_side = r.white_king_side && (untouched (at 5 1) && untouched (at 8 1));
+  white_queen_side = r.white_queen_side && (untouched (at 5 1) && untouched (at 1 1));
+  black_king_side = r.black_king_side && (untouched (at 5 8) && untouched (at 8 8));
+  black_queen_side = r.black_queen_side && (untouched (at 5 8) && untouched (at 1 8));
+}
+  where
+    untouched : Square → Bool
+    untouched s = not (same_square s m.from_square) && not (same_square s m.to_square)
+
+abbrev pub jumped_after : Position → Move → Option Square
+jumped_after p m =
+    cond (has_piece p.board a p.turn pawn && is_double_step p.turn a b)
+      (some (at a.file (middle p.turn))) none
+  where
+    a : Square
+    a = m.from_square
+    b : Square
+    b = m.to_square
+    middle : Color → ℕ
+    middle white = 3
+    middle black = 6
+
+abbrev pub after : Position → Move → Position
+after p m = record {
+  board = board_after p m;
+  turn = other p.turn;
+  rights = rights_after p.rights m;
+  jumped = jumped_after p m;
+}
+
+-- ---- Legal moves
+
+-- Whether the piece on a moves that way, leaving aside its own king's safety
+abbrev pub moves_like : Position → Square → Square → Bool
+moves_like p a b = by (p.board a)
+  where
+    goes : Kind → Bool
+    goes pawn = pawn_move p a b
+    goes king = attacks p.board a b || castles p a b
+    goes _ = attacks p.board a b
+    by : Option Piece → Bool
+    by none = false
+    by (some piece) = goes piece.kind
+
+abbrev pub legal : Position → Move → Bool
+legal p m =
+    (on_board m.from_square && on_board m.to_square)
+      -- (2.3, 3.1) Players move their own pieces, and never onto one of their own.
+      && has_color p.board m.from_square p.turn
+      && not (has_color p.board m.to_square p.turn)
+      && moves_like p m.from_square m.to_square
+      && promotion_fits p m
+      -- (3.9.2) No move may leave the player's own king in check.
+      && not (in_check (board_after p m) p.turn)
+
+-- ---- Where a game starts, and what can follow
+
+abbrev pub start_board : Board
+start_board s =
+    cond (not (on_board s)) none (
+      cond (eqb s.rank 1) (some (record { color = white; kind = officer })) (
+        cond (eqb s.rank 2) (some (record { color = white; kind = pawn })) (
+          cond (eqb s.rank 7) (some (record { color = black; kind = pawn })) (
+            cond (eqb s.rank 8) (some (record { color = black; kind = officer })) none))))
+  where
+    officer : Kind
+    officer =
+        cond (eqb s.file 1 || eqb s.file 8) rook (
+          cond (eqb s.file 2 || eqb s.file 7) knight (
+            cond (eqb s.file 3 || eqb s.file 6) bishop (
+              cond (eqb s.file 4) queen king)))
+
+abbrev pub start : Position
+start = record {
+  board = start_board;
+  turn = white;
+  rights = record {
+    white_king_side = true;
+    white_queen_side = true;
+    black_king_side = true;
+    black_queen_side = true;
+  };
+  jumped = none;
+}
+
+-- The positions that legal moves lead to from the start
+pub data Reachable : Position → Type 0 where
+  begin : Reachable start
+  move : {p : Position} (m : Move) → Reachable p → legal p m ≡ true → Reachable (after p m)
+
+-- ---- The claim
+
+-- What we set out to prove of a move generator: in each position of a game, it lists
+-- the legal moves, all of them and no others. The contract of `legal_moves`, in
+-- verified/generate, says so of every position, whether or not a game can reach it.
+abbrev pub ListsLegalMoves : (Position → List Move) → Type 0
+ListsLegalMoves generate =
+    (p : Position) → Reachable p → (m : Move) → Mem m (generate p) ↔ (legal p m ≡ true)

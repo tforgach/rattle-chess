@@ -1,0 +1,13 @@
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "generate",
+    logic = "//chess/verified:with_chess",
+    visibility = ["//chess:__subpackages__"],
+    deps = [
+        "//chess/verified/board",
+        "//chess/verified/moves",
+        "//chess/verified/shapes",
+        "//library/std",
+    ],
+)

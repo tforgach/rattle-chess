@@ -1,0 +1,17 @@
+from std.Bool use false, true
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+pub use Chess.Rules as rules
+pub from Rattle.moves.specs use move, position
+use Rattle.moves.types as types
+
+-- It gives the position after the move if that is legal, and nothing if it isn't.
+abbrev pub Plays : rules.Position → rules.Move → Option types.Position → Type 0
+Plays p m (some next) = (rules.legal p m ≡ true) × (position next ≡ rules.after p m)
+Plays p m none = rules.legal p m ≡ false
+
+-- A move that it approves is legal, and it gives none only if no move is.
+abbrev pub Approves : rules.Position → Option types.Move → Type 0
+Approves p (some m) = rules.legal p (move m) ≡ true
+Approves p none = (m : rules.Move) → rules.legal p m ≡ false

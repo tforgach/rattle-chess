@@ -1,0 +1,34 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Lists use first_is_in, none_is_legal
+use Rattle.referee.crate.needs as needs
+pub from Rattle.core.specs.Lemmas.Auto use with_elements as default_tactic
+use Rattle.referee.specs as specs
+from native.List use get_elem?
+from std.Option use some
+from std.Path use sym, ◌∙◌, ◌≡◌
+
+mod Lists
+
+pub play-returns-then-legal {𝓁} : needs.play-returns-then-legal-goal {𝓁}
+play-returns-then-legal known = (sym known.legal.ensures.value ∙ known.if-legal.is, known.after.ensures.value)
+
+pub play-returns {𝓁} : needs.play-returns-goal {𝓁}
+play-returns known = sym known.legal.ensures.value ∙ known.if-legal.is
+
+pub approve-returns-then-legal {𝓁} : needs.approve-returns-then-legal-goal {𝓁}
+approve-returns-then-legal known = sym known.legal.ensures.value ∙ known.if-legal.is
+
+pub approve-returns-then-len-eq0 {𝓁} : needs.approve-returns-then-len-eq0-goal {𝓁}
+approve-returns-then-len-eq0 known =
+    none_is_legal (specs.position known.args.p.now) known.legal_moves-all.result
+      (sym known.len.ensures.value ∙ known.if-len-eq0.is) known.legal_moves-all.ensures.value
+
+pub approve-returns {𝓁} : needs.approve-returns-goal {𝓁}
+approve-returns known =
+    let found : get_elem? known.deref.result.now 0 ≡ some known.element-value.value = known.element-value.is in
+    let first : get_elem? known.legal_moves-all.result 0 ≡ some known.element-value.value =
+      grind_qf only (known.deref.ensures.value, found) in
+    (known.legal_moves-all.ensures.value (specs.move known.element-value.value)).0
+      (first_is_in known.legal_moves-all.result known.element-value.value first)

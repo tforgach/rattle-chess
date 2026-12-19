@@ -1,0 +1,37 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+use Chess.Rules as rules
+from Prim.Native.Nat use ◌-◌
+from Rattle.generate.crate.given use from_all-given, from_file-given, to_all-given, to_file-given
+from Rattle.generate.crate.proofs.Walk use Walked
+use Rattle.generate.specs as specs
+from std.List use ◌++◌
+
+abbrev pub to_file {𝓁} : to_file-given {𝓁, _}
+to_file = record {
+  ranks = λ now. Walked (λ rank. specs.choices (specs.position now.args.p.now) (specs.square now.args.a) (rules.at now.args.file rank)) now.rank (specs.moves now.out.old)
+      (specs.moves now.args.out.old ++ specs.gather rules.one_to_eight (λ rank. specs.choices (specs.position now.args.p.now) (specs.square now.args.a) (rules.at now.args.file rank)));
+  ranks-measure = λ now. 9 - now.rank;
+}
+
+abbrev pub to_all {𝓁} : to_all-given {𝓁, _}
+to_all = record {
+  files = λ now. Walked (specs.to_file (specs.position now.args.p.now) (specs.square now.args.a)) now.file (specs.moves now.out.old)
+      (specs.moves now.args.out.old ++ specs.gather rules.one_to_eight (specs.to_file (specs.position now.args.p.now) (specs.square now.args.a)));
+  files-measure = λ now. 9 - now.file;
+}
+
+abbrev pub from_file {𝓁} : from_file-given {𝓁, _}
+from_file = record {
+  ranks = λ now. Walked (λ rank. specs.to_all (specs.position now.args.p.now) (rules.at now.args.file rank)) now.rank (specs.moves now.out.old)
+      (specs.moves now.args.out.old ++ specs.gather rules.one_to_eight (λ rank. specs.to_all (specs.position now.args.p.now) (rules.at now.args.file rank)));
+  ranks-measure = λ now. 9 - now.rank;
+}
+
+abbrev pub from_all {𝓁} : from_all-given {𝓁, _}
+from_all = record {
+  files = λ now. Walked (specs.from_file (specs.position now.args.p.now)) now.file (specs.moves now.out.old)
+      (specs.moves now.args.out.old ++ specs.gather rules.one_to_eight (specs.from_file (specs.position now.args.p.now)));
+  files-measure = λ now. 9 - now.file;
+}

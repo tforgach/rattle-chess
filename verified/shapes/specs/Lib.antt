@@ -1,0 +1,24 @@
+-- Proofs for other crates
+pub mod Lemmas
+
+-- How the code's types stand for those of the rules.
+pub use Chess.Rules as rules
+use Rattle.shapes.types as types
+
+abbrev pub color : types.Color → rules.Color
+color types.White = rules.white
+color types.Black = rules.black
+
+abbrev pub kind : types.Kind → rules.Kind
+kind types.Pawn = rules.pawn
+kind types.Knight = rules.knight
+kind types.Bishop = rules.bishop
+kind types.Rook = rules.rook
+kind types.Queen = rules.queen
+kind types.King = rules.king
+
+abbrev pub piece : types.Piece → rules.Piece
+piece p = record { color = color p.color; kind = kind p.kind }
+
+abbrev pub square : types.Square → rules.Square
+square s = record { file = s.file; rank = s.rank }

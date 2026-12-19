@@ -1,0 +1,157 @@
+-- `from_all` lists exactly the legal moves.
+use Chess.Rules as rules
+from Prim.Native.Nat use ℕ, ◌≤◌
+use Rattle.generate.specs as specs
+from Rattle.generate.specs use gather
+from Rattle.generate.crate.proofs.Walk use one_of_eight
+from std.Bool use Bool, Bool-set, cond, false, not, true, ◌&&◌
+from std.List use
+    List, Mem, Mem-prop, [], eq-or-mem_of_mem-cons, mem-append, mem-append_left, mem-append_right, mem-cast, mem-cons_of_mem, mem-cons_self,
+    not-mem-nil, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ∥∥₁_elim, ◌↔◌, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Everything listed is legal
+
+abbrev pub AllLegal : rules.Position → List rules.Move → Type 0
+AllLegal p moves = (m : rules.Move) → Mem m moves → rules.legal p m ≡ true
+
+none_legal : (p : rules.Position) → AllLegal p []
+none_legal p m is_in = absurd (not-mem-nil is_in)
+
+both_legal : (p : rules.Position) (l r : List rules.Move) → AllLegal p l → AllLegal p r → AllLegal p (l ++ r)
+both_legal p l r on_left on_right m is_in =
+    ∥∥₁_elim (mem-append.0 is_in) (Bool-set _ _) λ where_in. elim where_in [
+        inl it ↦ on_left m it
+      | inr it ↦ on_right m it
+    ]
+
+gather_legal : (p : rules.Position) (numbers : List ℕ) (f : ℕ → List rules.Move) →
+    ((n : ℕ) → AllLegal p (f n)) → AllLegal p (gather numbers f)
+gather_legal p [] f each = none_legal p
+gather_legal p (n ∷ rest) f each =
+    both_legal p (f n) (gather rest f) (each n) (gather_legal p rest f each)
+
+one_legal : (p : rules.Position) (m : rules.Move) (answer : Bool) → rules.legal p m ≡ answer →
+    AllLegal p (specs.if_legal p m)
+one_legal p m true is it is_in =
+    ∥∥₁_elim (eq-or-mem_of_mem-cons (subst (λ b. Mem it (cond b [ m ] [])) is is_in)) (Bool-set _ _) λ where_in.
+      elim where_in [ inl same ↦ ap (rules.legal p) same ∙ is | inr later ↦ absurd (not-mem-nil later) ]
+one_legal p m false is it is_in =
+    absurd (not-mem-nil (subst (λ b. Mem it (cond b [ m ] [])) is is_in))
+
+choice_legal : (p : rules.Position) (a b : rules.Square) (it : Option rules.Kind) → AllLegal p (specs.choice p a b it)
+choice_legal p a b it =
+    let m : rules.Move = record { from_square = a; to_square = b; promotion = it } in
+        one_legal p m (rules.legal p m) refl
+
+choices_legal : (p : rules.Position) (a b : rules.Square) → AllLegal p (specs.choices p a b)
+choices_legal p a b =
+    both_legal p _ _ (choice_legal p a b none) (
+      both_legal p _ _ (choice_legal p a b (some rules.queen)) (
+        both_legal p _ _ (choice_legal p a b (some rules.rook)) (
+          both_legal p _ _ (choice_legal p a b (some rules.bishop)) (choice_legal p a b (some rules.knight)))))
+
+all_legal : (p : rules.Position) → AllLegal p (specs.from_all p)
+all_legal p =
+    gather_legal p rules.one_to_eight (specs.from_file p) λ file.
+      gather_legal p rules.one_to_eight (λ rank. specs.to_all p (rules.at file rank)) λ rank.
+        gather_legal p rules.one_to_eight (specs.to_file p (rules.at file rank)) λ to_file.
+          gather_legal p rules.one_to_eight
+            (λ to_rank. specs.choices p (rules.at file rank) (rules.at to_file to_rank)) λ to_rank.
+              choices_legal p (rules.at file rank) (rules.at to_file to_rank)
+
+-- ---- Everything legal is listed
+
+has_number : (n : ℕ) → 1 ≤ n → n ≤ 8 → Mem n rules.one_to_eight
+has_number n low high = elim (one_of_eight n low high) [
+    inl e ↦ mem-cast e mem-cons_self
+  | inr (inl e) ↦ mem-cons_of_mem 1 (mem-cast e mem-cons_self)
+  | inr (inr (inl e)) ↦ mem-cons_of_mem 1 (mem-cons_of_mem 2 (mem-cast e mem-cons_self))
+  | inr (inr (inr (inl e))) ↦ mem-cons_of_mem 1 (mem-cons_of_mem 2 (mem-cons_of_mem 3 (mem-cast e mem-cons_self)))
+  | inr (inr (inr (inr (inl e)))) ↦ mem-cons_of_mem 1 (mem-cons_of_mem 2 (mem-cons_of_mem 3 (mem-cons_of_mem 4 (mem-cast e mem-cons_self))))
+  | inr (inr (inr (inr (inr (inl e))))) ↦ mem-cons_of_mem 1 (mem-cons_of_mem 2 (mem-cons_of_mem 3 (mem-cons_of_mem 4 (mem-cons_of_mem 5 (mem-cast e mem-cons_self)))))
+  | inr (inr (inr (inr (inr (inr (inl e)))))) ↦ mem-cons_of_mem 1 (mem-cons_of_mem 2 (mem-cons_of_mem 3 (mem-cons_of_mem 4 (mem-cons_of_mem 5 (mem-cons_of_mem 6 (mem-cast e mem-cons_self))))))
+  | inr (inr (inr (inr (inr (inr (inr e)))))) ↦ mem-cons_of_mem 1 (mem-cons_of_mem 2 (mem-cons_of_mem 3 (mem-cons_of_mem 4 (mem-cons_of_mem 5 (mem-cons_of_mem 6 (mem-cons_of_mem 7 (mem-cast e mem-cons_self)))))))
+]
+
+gather_has : (numbers : List ℕ) (f : ℕ → List rules.Move) (n : ℕ) (m : rules.Move) →
+    Mem n numbers → Mem m (f n) → Mem m (gather numbers f)
+gather_has [] f n m listed is_in = absurd (not-mem-nil listed)
+gather_has (k ∷ rest) f n m listed is_in =
+    ∥∥₁_elim (eq-or-mem_of_mem-cons listed) Mem-prop λ where_listed. elim where_listed [
+        inl same ↦ mem-append_left (gather rest f) (subst (λ j. Mem m (f j)) same is_in)
+      | inr later ↦ mem-append_right (f k) (gather_has rest f n m later is_in)
+    ]
+
+-- What we need of a legal move: its squares are on the board, and its promotion fits.
+parts : (x y a b c d e : Bool) → ((((((x && y) && a) && b) && c) && d) && e) ≡ true →
+    (x ≡ true) × (y ≡ true) × (d ≡ true)
+parts x y a b c d e all = (grind_qf, grind_qf, grind_qf)
+
+bounds : (s : rules.Square) → rules.on_board s ≡ true →
+    (1 ≤ s.file) × (s.file ≤ 8) × (1 ≤ s.rank) × (s.rank ≤ 8)
+bounds s on = (grind_qf, grind_qf, grind_qf, grind_qf)
+
+listed_if_legal : (p : rules.Position) (m : rules.Move) → rules.legal p m ≡ true → Mem m (specs.if_legal p m)
+listed_if_legal p m is = subst (λ b. Mem m (cond b [ m ] [])) (sym is) mem-cons_self
+
+never : (b : Bool) → (b && false) ≡ true → ⊥
+never b h = grind_qf
+
+in_1 : (m : rules.Move) (c1 c2 c3 c4 c5 : List rules.Move) → Mem m c1 → Mem m (c1 ++ (c2 ++ (c3 ++ (c4 ++ c5))))
+in_1 m c1 c2 c3 c4 c5 is_in = mem-append_left (c2 ++ (c3 ++ (c4 ++ (c5)))) is_in
+
+in_2 : (m : rules.Move) (c1 c2 c3 c4 c5 : List rules.Move) → Mem m c2 → Mem m (c1 ++ (c2 ++ (c3 ++ (c4 ++ c5))))
+in_2 m c1 c2 c3 c4 c5 is_in = mem-append_right c1 (mem-append_left (c3 ++ (c4 ++ (c5))) is_in)
+
+in_3 : (m : rules.Move) (c1 c2 c3 c4 c5 : List rules.Move) → Mem m c3 → Mem m (c1 ++ (c2 ++ (c3 ++ (c4 ++ c5))))
+in_3 m c1 c2 c3 c4 c5 is_in = mem-append_right c1 (mem-append_right c2 (mem-append_left (c4 ++ (c5)) is_in))
+
+in_4 : (m : rules.Move) (c1 c2 c3 c4 c5 : List rules.Move) → Mem m c4 → Mem m (c1 ++ (c2 ++ (c3 ++ (c4 ++ c5))))
+in_4 m c1 c2 c3 c4 c5 is_in = mem-append_right c1 (mem-append_right c2 (mem-append_right c3 (mem-append_left (c5) is_in)))
+
+in_5 : (m : rules.Move) (c1 c2 c3 c4 c5 : List rules.Move) → Mem m c5 → Mem m (c1 ++ (c2 ++ (c3 ++ (c4 ++ c5))))
+in_5 m c1 c2 c3 c4 c5 is_in = mem-append_right c1 (mem-append_right c2 (mem-append_right c3 (mem-append_right c4 is_in)))
+
+has_choice : (p : rules.Position) (a b : rules.Square) (it : Option rules.Kind) →
+    rules.promotion_fits p (record { from_square = a; to_square = b; promotion = it }) ≡ true →
+    Mem {A = rules.Move} (record { from_square = a; to_square = b; promotion = it }) (specs.choice p a b it) →
+    Mem {A = rules.Move} (record { from_square = a; to_square = b; promotion = it }) (specs.choices p a b)
+has_choice p a b none fits is_in =
+    in_1 (record { from_square = a; to_square = b; promotion = none }) (specs.choice p a b none) (specs.choice p a b (some rules.queen)) (specs.choice p a b (some rules.rook)) (specs.choice p a b (some rules.bishop)) (specs.choice p a b (some rules.knight)) is_in
+has_choice p a b (some rules.queen) fits is_in =
+    in_2 (record { from_square = a; to_square = b; promotion = (some rules.queen) }) (specs.choice p a b none) (specs.choice p a b (some rules.queen)) (specs.choice p a b (some rules.rook)) (specs.choice p a b (some rules.bishop)) (specs.choice p a b (some rules.knight)) is_in
+has_choice p a b (some rules.rook) fits is_in =
+    in_3 (record { from_square = a; to_square = b; promotion = (some rules.rook) }) (specs.choice p a b none) (specs.choice p a b (some rules.queen)) (specs.choice p a b (some rules.rook)) (specs.choice p a b (some rules.bishop)) (specs.choice p a b (some rules.knight)) is_in
+has_choice p a b (some rules.bishop) fits is_in =
+    in_4 (record { from_square = a; to_square = b; promotion = (some rules.bishop) }) (specs.choice p a b none) (specs.choice p a b (some rules.queen)) (specs.choice p a b (some rules.rook)) (specs.choice p a b (some rules.bishop)) (specs.choice p a b (some rules.knight)) is_in
+has_choice p a b (some rules.knight) fits is_in =
+    in_5 (record { from_square = a; to_square = b; promotion = (some rules.knight) }) (specs.choice p a b none) (specs.choice p a b (some rules.queen)) (specs.choice p a b (some rules.rook)) (specs.choice p a b (some rules.bishop)) (specs.choice p a b (some rules.knight)) is_in
+has_choice p a b (some rules.pawn) fits is_in = absurd (never _ fits)
+has_choice p a b (some rules.king) fits is_in = absurd (never _ fits)
+
+all_listed : (p : rules.Position) (m : rules.Move) → rules.legal p m ≡ true → Mem m (specs.from_all p)
+all_listed p m is =
+    let known : _ = parts (rules.on_board a) (rules.on_board b) (rules.has_color p.board a p.turn)
+          (not (rules.has_color p.board b p.turn)) (rules.moves_like p a b) (rules.promotion_fits p m)
+          (not (rules.in_check (rules.board_after p m) p.turn)) is in
+    let on_a : _ = bounds a known.0 in
+    let on_b : _ = bounds b known.1 in
+        gather_has rules.one_to_eight (specs.from_file p) a.file m (has_number a.file on_a.0 on_a.1) (
+          gather_has rules.one_to_eight (λ rank. specs.to_all p (rules.at a.file rank)) a.rank m
+            (has_number a.rank on_a.2 on_a.3) (
+              gather_has rules.one_to_eight (specs.to_file p a) b.file m (has_number b.file on_b.0 on_b.1) (
+                gather_has rules.one_to_eight (λ rank. specs.choices p a (rules.at b.file rank)) b.rank m
+                  (has_number b.rank on_b.2 on_b.3)
+                  (has_choice p a b m.promotion known.2 (listed_if_legal p m is)))))
+  where
+    a : rules.Square
+    a = m.from_square
+    b : rules.Square
+    b = m.to_square
+
+pub exactly_legal : (p : rules.Position) (m : rules.Move) →
+    Mem m (specs.from_all p) ↔ (rules.legal p m ≡ true)
+exactly_legal p m = (all_legal p m, all_listed p m)

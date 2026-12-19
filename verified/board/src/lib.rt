@@ -1,0 +1,175 @@
+//! What stands where, and what it attacks. Each function answers what the
+//! definition of that name in the rules does.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use shapes::{
+    Color, Kind, Piece, Square, between, diagonal, king_step, knight_jump, other, pawn_capture,
+    same_color, same_kind, straight,
+};
+
+/// The squares from a1 to h1, then those of the next rank, up to h8.
+#[derive(Clone, Copy)]
+pub struct Board {
+    pub cells: [Option<Piece>; 64],
+}
+
+pub fn at(board: &Board, s: Square) -> Option<Piece>
+    ensures { specs.piece_at result ≡ specs.board board.now (specs.square s) }
+{
+    board.cells[((s.rank - 1) * 8 + (s.file - 1)) as usize]
+}
+
+pub fn is_empty(board: &Board, s: Square) -> bool
+    ensures { result ≡ specs.rules.is_empty (specs.board board.now) (specs.square s) }
+{
+    match at(board, s) {
+        None => true,
+        Some(_) => false,
+    }
+}
+
+pub fn has_color(board: &Board, s: Square, color: Color) -> bool
+    ensures { result ≡ specs.rules.has_color (specs.board board.now) (specs.square s) (specs.color color) }
+{
+    match at(board, s) {
+        None => false,
+        Some(piece) => same_color(piece.color, color),
+    }
+}
+
+pub fn has_piece(board: &Board, s: Square, color: Color, kind: Kind) -> bool
+    ensures { result ≡ specs.rules.has_piece (specs.board board.now) (specs.square s) (specs.color color) (specs.kind kind) }
+{
+    match at(board, s) {
+        None => false,
+        Some(piece) => same_color(piece.color, color) && same_kind(piece.kind, kind),
+    }
+}
+
+/// Whether a piece on s would stand in the way from a to b
+fn blocks(board: &Board, a: Square, b: Square, s: Square) -> bool
+    ensures { result ≡ specs.blocks (specs.board board.now) (specs.square a) (specs.square b) (specs.square s) }
+{
+    between(a, b, s) && !is_empty(board, s)
+}
+
+fn is_blocked_on_file(board: &Board, a: Square, b: Square, file: u8) -> bool
+    requires { 1 ≤ file × file ≤ 8 }
+    ensures { result ≡ specs.rules.any_of specs.rules.one_to_eight λ rank. specs.blocks (specs.board board.now) (specs.square a) (specs.square b) (specs.rules.at file rank) }
+{
+    let mut rank = 1;
+    'ranks: while rank <= 8 {
+        if blocks(board, a, b, Square { file, rank }) {
+            return true;
+        }
+        rank += 1;
+    }
+    false
+}
+
+/// Whether anything stands between a and b
+pub fn is_blocked(board: &Board, a: Square, b: Square) -> bool
+    ensures { result ≡ specs.rules.some_square (specs.blocks (specs.board board.now) (specs.square a) (specs.square b)) }
+{
+    let mut file = 1;
+    'files: while file <= 8 {
+        if is_blocked_on_file(board, a, b, file) {
+            return true;
+        }
+        file += 1;
+    }
+    false
+}
+
+pub fn clear_path(board: &Board, a: Square, b: Square) -> bool
+    ensures { result ≡ specs.rules.clear_path (specs.board board.now) (specs.square a) (specs.square b) }
+{
+    !is_blocked(board, a, b)
+}
+
+/// Whether the piece on a attacks b
+pub fn attacks(board: &Board, a: Square, b: Square) -> bool
+    ensures { result ≡ specs.rules.attacks (specs.board board.now) (specs.square a) (specs.square b) }
+{
+    match at(board, a) {
+        None => false,
+        Some(piece) => match piece.kind {
+            Kind::Pawn => pawn_capture(piece.color, a, b),
+            Kind::Knight => knight_jump(a, b),
+            Kind::Bishop => diagonal(a, b) && clear_path(board, a, b),
+            Kind::Rook => straight(a, b) && clear_path(board, a, b),
+            Kind::Queen => (straight(a, b) || diagonal(a, b)) && clear_path(board, a, b),
+            Kind::King => king_step(a, b),
+        },
+    }
+}
+
+fn attacks_as(board: &Board, color: Color, a: Square, b: Square) -> bool
+    ensures { result ≡ specs.attacks_as (specs.board board.now) (specs.color color) (specs.square b) (specs.square a) }
+{
+    has_color(board, a, color) && attacks(board, a, b)
+}
+
+fn attacked_by_on_file(board: &Board, color: Color, b: Square, file: u8) -> bool
+    requires { 1 ≤ file × file ≤ 8 }
+    ensures { result ≡ specs.rules.any_of specs.rules.one_to_eight λ rank. specs.attacks_as (specs.board board.now) (specs.color color) (specs.square b) (specs.rules.at file rank) }
+{
+    let mut rank = 1;
+    'ranks: while rank <= 8 {
+        if attacks_as(board, color, Square { file, rank }, b) {
+            return true;
+        }
+        rank += 1;
+    }
+    false
+}
+
+/// Whether any piece of this color attacks the square
+pub fn attacked_by(board: &Board, color: Color, b: Square) -> bool
+    ensures { result ≡ specs.rules.attacked_by (specs.board board.now) (specs.color color) (specs.square b) }
+{
+    let mut file = 1;
+    'files: while file <= 8 {
+        if attacked_by_on_file(board, color, b, file) {
+            return true;
+        }
+        file += 1;
+    }
+    false
+}
+
+fn is_king_in_check(board: &Board, color: Color, s: Square) -> bool
+    ensures { result ≡ specs.is_king_in_check (specs.board board.now) (specs.color color) (specs.square s) }
+{
+    has_piece(board, s, color, Kind::King) && attacked_by(board, other(color), s)
+}
+
+fn in_check_on_file(board: &Board, color: Color, file: u8) -> bool
+    requires { 1 ≤ file × file ≤ 8 }
+    ensures { result ≡ specs.rules.any_of specs.rules.one_to_eight λ rank. specs.is_king_in_check (specs.board board.now) (specs.color color) (specs.rules.at file rank) }
+{
+    let mut rank = 1;
+    'ranks: while rank <= 8 {
+        if is_king_in_check(board, color, Square { file, rank }) {
+            return true;
+        }
+        rank += 1;
+    }
+    false
+}
+
+/// Whether this color's king is attacked
+pub fn in_check(board: &Board, color: Color) -> bool
+    ensures { result ≡ specs.rules.in_check (specs.board board.now) (specs.color color) }
+{
+    let mut file = 1;
+    'files: while file <= 8 {
+        if in_check_on_file(board, color, file) {
+            return true;
+        }
+        file += 1;
+    }
+    false
+}

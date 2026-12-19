@@ -1,0 +1,119 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+use Chess.Rules as rules
+use Rattle.generate.crate.needs as needs
+pub from Rattle.core.specs.Lemmas.Auto use with_elements as default_tactic
+use Rattle.generate.specs as specs
+from Complete use exactly_legal
+from Walk use joined, walk_end, walk_next
+from std.Bool use cond, true
+from std.List use Mem, [], append-nil, map-append, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌↔◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+mod Complete
+pub mod Walk
+
+pub consider-returns {𝓁} : needs.consider-returns-goal {𝓁}
+consider-returns known = elim known.if-legal.branch [
+    inl way ↦ ap specs.moves way.push.ensures.value
+      ∙ map-append specs.move known.args.out.old [ known.args.m ]
+      ∙ ap (λ b. specs.moves known.args.out.old ++ cond b [ m ] []) (sym way.if-legal.is ∙ known.legal.ensures.value)
+  | inr way ↦ ap specs.moves way.end-out
+      ∙ sym (append-nil (specs.moves known.args.out.old))
+      ∙ ap (λ b. specs.moves known.args.out.old ++ cond b [ m ] []) (sym way.if-legal.is ∙ known.legal.ensures.value)
+]
+  where
+    m : rules.Move
+    m = specs.move known.args.m
+
+pub consider_all-returns {𝓁} : needs.consider_all-returns-goal {𝓁}
+consider_all-returns known =
+    joined known.consider.ensures.value known.consider-2.ensures.value known.consider-3.ensures.value
+      known.consider-4.ensures.value known.consider-5.ensures.value
+
+pub to_file-ranks-init {𝓁} : needs.to_file-ranks-init-goal {𝓁}
+to_file-ranks-init known = (omega, refl)
+
+pub to_file-ranks-preserved {𝓁} : needs.to_file-ranks-preserved-goal {𝓁}
+to_file-ranks-preserved known =
+    walk_next (λ rank. specs.choices (specs.position known.args.p.now) (specs.square known.args.a) (rules.at known.args.file rank)) known.ranks.rank known.rank.result (specs.moves known.ranks.out) (specs.moves known.borrow-consider_all.new)
+        (specs.moves known.args.out.old ++ specs.gather rules.one_to_eight (λ rank. specs.choices (specs.position known.args.p.now) (specs.square known.args.a) (rules.at known.args.file rank)))
+        known.ranks.invariant known.ranks-test.is known.consider_all.ensures.value known.rank.is
+
+pub to_file-returns {𝓁} : needs.to_file-returns-goal {𝓁}
+to_file-returns known =
+    ap specs.moves known.end-out
+      ∙ walk_end (λ rank. specs.choices (specs.position known.args.p.now) (specs.square known.args.a) (rules.at known.args.file rank)) known.ranks.rank (specs.moves known.ranks.out)
+        (specs.moves known.args.out.old ++ specs.gather rules.one_to_eight (λ rank. specs.choices (specs.position known.args.p.now) (specs.square known.args.a) (rules.at known.args.file rank)))
+        known.ranks.invariant known.ranks-test.is
+
+pub to_file-invariant_of {𝓁} : needs.to_file-invariant_of-goal {𝓁}
+to_file-invariant_of known = record { files = known.requires; ranks = (known.ranks.invariant.0, known.ranks-test.is) }
+
+pub to_all-files-init {𝓁} : needs.to_all-files-init-goal {𝓁}
+to_all-files-init known = (omega, refl)
+
+pub to_all-files-preserved {𝓁} : needs.to_all-files-preserved-goal {𝓁}
+to_all-files-preserved known =
+    walk_next (specs.to_file (specs.position known.args.p.now) (specs.square known.args.a)) known.files.file known.file.result (specs.moves known.files.out) (specs.moves known.borrow-to_file.new)
+        (specs.moves known.args.out.old ++ specs.gather rules.one_to_eight (specs.to_file (specs.position known.args.p.now) (specs.square known.args.a)))
+        known.files.invariant known.files-test.is known.to_file.ensures.value known.file.is
+
+pub to_all-returns {𝓁} : needs.to_all-returns-goal {𝓁}
+to_all-returns known =
+    ap specs.moves known.end-out
+      ∙ walk_end (specs.to_file (specs.position known.args.p.now) (specs.square known.args.a)) known.files.file (specs.moves known.files.out)
+        (specs.moves known.args.out.old ++ specs.gather rules.one_to_eight (specs.to_file (specs.position known.args.p.now) (specs.square known.args.a)))
+        known.files.invariant known.files-test.is
+
+pub to_all-to_file-requires {𝓁} : needs.to_all-to_file-requires-goal {𝓁}
+to_all-to_file-requires known = (known.files.invariant.0, known.files-test.is)
+
+pub from_file-ranks-init {𝓁} : needs.from_file-ranks-init-goal {𝓁}
+from_file-ranks-init known = (omega, refl)
+
+pub from_file-ranks-preserved {𝓁} : needs.from_file-ranks-preserved-goal {𝓁}
+from_file-ranks-preserved known =
+    walk_next (λ rank. specs.to_all (specs.position known.args.p.now) (rules.at known.args.file rank)) known.ranks.rank known.rank.result (specs.moves known.ranks.out) (specs.moves known.borrow-to_all.new)
+        (specs.moves known.args.out.old ++ specs.gather rules.one_to_eight (λ rank. specs.to_all (specs.position known.args.p.now) (rules.at known.args.file rank)))
+        known.ranks.invariant known.ranks-test.is known.to_all.ensures.value known.rank.is
+
+pub from_file-returns {𝓁} : needs.from_file-returns-goal {𝓁}
+from_file-returns known =
+    ap specs.moves known.end-out
+      ∙ walk_end (λ rank. specs.to_all (specs.position known.args.p.now) (rules.at known.args.file rank)) known.ranks.rank (specs.moves known.ranks.out)
+        (specs.moves known.args.out.old ++ specs.gather rules.one_to_eight (λ rank. specs.to_all (specs.position known.args.p.now) (rules.at known.args.file rank)))
+        known.ranks.invariant known.ranks-test.is
+
+pub from_file-invariant_of {𝓁} : needs.from_file-invariant_of-goal {𝓁}
+from_file-invariant_of known = record { files = known.requires; ranks = (known.ranks.invariant.0, known.ranks-test.is) }
+
+pub from_all-files-init {𝓁} : needs.from_all-files-init-goal {𝓁}
+from_all-files-init known = (omega, refl)
+
+pub from_all-files-preserved {𝓁} : needs.from_all-files-preserved-goal {𝓁}
+from_all-files-preserved known =
+    walk_next (specs.from_file (specs.position known.args.p.now)) known.files.file known.file.result (specs.moves known.files.out) (specs.moves known.borrow-from_file.new)
+        (specs.moves known.args.out.old ++ specs.gather rules.one_to_eight (specs.from_file (specs.position known.args.p.now)))
+        known.files.invariant known.files-test.is known.from_file.ensures.value known.file.is
+
+pub from_all-returns {𝓁} : needs.from_all-returns-goal {𝓁}
+from_all-returns known =
+    ap specs.moves known.end-out
+      ∙ walk_end (specs.from_file (specs.position known.args.p.now)) known.files.file (specs.moves known.files.out)
+        (specs.moves known.args.out.old ++ specs.gather rules.one_to_eight (specs.from_file (specs.position known.args.p.now)))
+        known.files.invariant known.files-test.is
+
+pub from_all-from_file-requires {𝓁} : needs.from_all-from_file-requires-goal {𝓁}
+from_all-from_file-requires known = (known.files.invariant.0, known.files-test.is)
+
+pub legal_moves-returns {𝓁} : needs.legal_moves-returns-goal {𝓁}
+legal_moves-returns known m =
+    subst (λ it. Mem m it ↔ (rules.legal p m ≡ true)) (sym listed) (exactly_legal p m)
+  where
+    p : rules.Position
+    p = specs.position known.args.p.now
+    listed : specs.moves known.borrow-from_all.new ≡ specs.from_all p
+    listed = known.from_all.ensures.value ∙ ap (λ it. specs.moves it ++ specs.from_all p) known.new-out.ensures.value

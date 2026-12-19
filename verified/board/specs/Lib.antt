@@ -1,0 +1,32 @@
+-- How a board in memory stands for one of the rules.
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌
+from native.List use get_or
+from std.Bool use Bool, cond, not, ◌&&◌, ◌||◌
+from std.List use List
+from std.Option use Option, none, some
+
+pub use Chess.Rules as rules
+pub from Rattle.shapes.specs use color, kind, piece, square
+use Rattle.board.types as types
+use Rattle.shapes.types as shapes
+
+abbrev pub piece_at : Option shapes.Piece → Option rules.Piece
+piece_at none = none
+piece_at (some p) = some (piece p)
+
+abbrev pub index : rules.Square → ℕ
+index s = (s.rank - 1) * 8 + (s.file - 1)
+
+abbrev pub board : types.Board → rules.Board
+board b s = cond (rules.on_board s) (piece_at (get_or b.cells (index s) none)) none
+
+-- What the loops over all squares look for
+abbrev pub blocks : rules.Board → (a b s : rules.Square) → Bool
+blocks it a b s = not (not (rules.between a b s) || rules.is_empty it s)
+
+abbrev pub attacks_as : rules.Board → rules.Color → (b a : rules.Square) → Bool
+attacks_as it by b a = rules.has_color it a by && rules.attacks it a b
+
+abbrev pub is_king_in_check : rules.Board → rules.Color → rules.Square → Bool
+is_king_in_check it side s =
+    rules.has_piece it s side rules.king && rules.attacked_by it (rules.other side) s

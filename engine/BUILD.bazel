@@ -1,0 +1,19 @@
+load("//bazel:rules.bzl", "rattle_binary")
+
+# The playable engine, as an executable that comes with a verdict
+rattle_binary(
+    name = "engine",
+    crate_features = ["proved"],
+    logic = "//chess/verified:with_chess",
+    o3 = True,
+    root = "src/main.rs",
+    deps = [
+        "//chess/rules",
+        "//chess/verified/board",
+        "//chess/verified/generate",
+        "//chess/verified/moves",
+        "//chess/verified/referee",
+        "//chess/verified/shapes",
+        "//library/std",
+    ],
+)

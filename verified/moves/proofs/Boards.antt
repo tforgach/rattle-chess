@@ -1,0 +1,176 @@
+-- Facts about the rules alone, and about a board in memory
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.board.types use Board
+use Rattle.moves.specs as specs
+use Rattle.shapes.types as shapes
+from native.Bool use eqb, leb
+from native.List use get_or, get_or-set-ne, get_or-set_same, length, set
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, fun_ext, refl, sym, ◌∙◌, ◌≡◌
+
+use Chess.Rules as rules
+
+abbrev pub On : shapes.Square → Type 0
+On s = (1 ≤ s.file × s.file ≤ 8) × (1 ≤ s.rank × s.rank ≤ 8)
+
+-- How a chain of tests comes out, for castling and for `legal`
+pub castle_0 : (a b c d e f g h i : Bool) → a ≡ false → 
+    false ≡ (((((a && b) && (c && d)) && e) && f) && ((g && h) && i))
+castle_0 a b c d e f g h i h0 = grind_qf
+
+pub castle_1 : (a b c d e f g h i : Bool) → a ≡ true → b ≡ false → 
+    false ≡ (((((a && b) && (c && d)) && e) && f) && ((g && h) && i))
+castle_1 a b c d e f g h i h0 h1 = grind_qf
+
+pub castle_2 : (a b c d e f g h i : Bool) → a ≡ true → b ≡ true → c ≡ false → 
+    false ≡ (((((a && b) && (c && d)) && e) && f) && ((g && h) && i))
+castle_2 a b c d e f g h i h0 h1 h2 = grind_qf
+
+pub castle_3 : (a b c d e f g h i : Bool) → a ≡ true → b ≡ true → c ≡ true → d ≡ false → 
+    false ≡ (((((a && b) && (c && d)) && e) && f) && ((g && h) && i))
+castle_3 a b c d e f g h i h0 h1 h2 h3 = grind_qf
+
+pub castle_4 : (a b c d e f g h i : Bool) → a ≡ true → b ≡ true → c ≡ true → d ≡ true → e ≡ false → 
+    false ≡ (((((a && b) && (c && d)) && e) && f) && ((g && h) && i))
+castle_4 a b c d e f g h i h0 h1 h2 h3 h4 = grind_qf
+
+pub castle_5 : (a b c d e f g h i : Bool) → a ≡ true → b ≡ true → c ≡ true → d ≡ true → e ≡ true → f ≡ false → 
+    false ≡ (((((a && b) && (c && d)) && e) && f) && ((g && h) && i))
+castle_5 a b c d e f g h i h0 h1 h2 h3 h4 h5 = grind_qf
+
+pub castle_6 : (a b c d e f g h i : Bool) → a ≡ true → b ≡ true → c ≡ true → d ≡ true → e ≡ true → f ≡ true → g ≡ false → 
+    false ≡ (((((a && b) && (c && d)) && e) && f) && ((g && h) && i))
+castle_6 a b c d e f g h i h0 h1 h2 h3 h4 h5 h6 = grind_qf
+
+pub castle_7 : (a b c d e f g h i : Bool) → a ≡ true → b ≡ true → c ≡ true → d ≡ true → e ≡ true → f ≡ true → g ≡ true → h ≡ false → 
+    false ≡ (((((a && b) && (c && d)) && e) && f) && ((g && h) && i))
+castle_7 a b c d e f g h i h0 h1 h2 h3 h4 h5 h6 h7 = grind_qf
+
+pub castle_8 : (a b c d e f g h i : Bool) → a ≡ true → b ≡ true → c ≡ true → d ≡ true → e ≡ true → f ≡ true → g ≡ true → h ≡ true → i ≡ false → 
+    false ≡ (((((a && b) && (c && d)) && e) && f) && ((g && h) && i))
+castle_8 a b c d e f g h i h0 h1 h2 h3 h4 h5 h6 h7 h8 = grind_qf
+
+pub castle_9 : (a b c d e f g h i : Bool) → a ≡ true → b ≡ true → c ≡ true → d ≡ true → e ≡ true → f ≡ true → g ≡ true → h ≡ true → i ≡ true → 
+    true ≡ (((((a && b) && (c && d)) && e) && f) && ((g && h) && i))
+castle_9 a b c d e f g h i h0 h1 h2 h3 h4 h5 h6 h7 h8 = grind_qf
+
+pub legal_0 : (x y a b c d e : Bool) → x ≡ true → y ≡ true → a ≡ false → 
+    false ≡ ((((((x && y) && a) && not b) && c) && d) && not e)
+legal_0 x y a b c d e hx hy h0 = grind_qf
+
+pub legal_1 : (x y a b c d e : Bool) → x ≡ true → y ≡ true → a ≡ true → b ≡ true → 
+    false ≡ ((((((x && y) && a) && not b) && c) && d) && not e)
+legal_1 x y a b c d e hx hy h0 h1 = grind_qf
+
+pub legal_2 : (x y a b c d e : Bool) → x ≡ true → y ≡ true → a ≡ true → b ≡ false → c ≡ false → 
+    false ≡ ((((((x && y) && a) && not b) && c) && d) && not e)
+legal_2 x y a b c d e hx hy h0 h1 h2 = grind_qf
+
+pub legal_3 : (x y a b c d e : Bool) → x ≡ true → y ≡ true → a ≡ true → b ≡ false → c ≡ true → d ≡ false → 
+    false ≡ ((((((x && y) && a) && not b) && c) && d) && not e)
+legal_3 x y a b c d e hx hy h0 h1 h2 h3 = grind_qf
+
+pub legal_4 : (x y a b c d e : Bool) → x ≡ true → y ≡ true → a ≡ true → b ≡ false → c ≡ true → d ≡ true → 
+    not e ≡ ((((((x && y) && a) && not b) && c) && d) && not e)
+legal_4 x y a b c d e hx hy h0 h1 h2 h3 = grind_qf
+
+pub true_by {ℓ} : {A : Type ℓ} {a b c : A} → a ≡ b → a ≡ c → b ≡ c
+true_by h k = sym h ∙ k
+
+pub on_the_board : (s : shapes.Square) → On s → rules.on_board (specs.square s) ≡ true
+on_the_board s on = grind_qf only (on.0.0, on.0.1, on.1.0, on.1.1)
+
+index : (file rank : ℕ) → ℕ
+index file rank = (rank - 1) * 8 + (file - 1)
+
+apart_from : (file rank f r : ℕ) →
+    (1 ≤ file × file ≤ 8) → (1 ≤ rank × rank ≤ 8) → (1 ≤ f × f ≤ 8) → (1 ≤ r × r ≤ 8) →
+    (f ≡ file × r ≡ rank → ⊥) → (rank - 1) * 8 + (file - 1) ≢ (r - 1) * 8 + (f - 1)
+apart_from file rank f r a b c d differ same =
+    differ (omega (a.0, a.1, b.0, b.1, c.0, c.1, d.0, d.1, same), omega (a.0, a.1, b.0, b.1, c.0, c.1, d.0, d.1, same))
+
+pub cells_after : (cells : List (Option shapes.Piece)) (file rank f r : ℕ) (piece : Option shapes.Piece) →
+    (1 ≤ file × file ≤ 8) → (1 ≤ rank × rank ≤ 8) → length cells ≡ 64 →
+    specs.board (record { cells = set cells ((rank - 1) * 8 + (file - 1)) piece }) (rules.at f r)
+      ≡ specs.with_piece (specs.board (record { cells = cells })) (rules.at file rank) (specs.piece_at piece)
+        (rules.at f r)
+cells_after cells file rank f r piece on_file on_rank size =
+    let cases : ((f ≡ file) × (r ≡ rank)) ⊎ (f ≢ file) ⊎ (r ≢ rank) = grind in elim cases [
+        inl same ↦ grind_qf (
+          get_or-set_same cells ((rank - 1) * 8 + (file - 1)) piece none omega, same.0, same.1)
+      | inr (inl differ) ↦ other_square (λ same. differ same.0)
+      | inr (inr differ) ↦ other_square (λ same. differ same.1)
+    ]
+  where
+    i : ℕ
+    i = (rank - 1) * 8 + (file - 1)
+    j : ℕ
+    j = (r - 1) * 8 + (f - 1)
+    other_square : (f ≡ file × r ≡ rank → ⊥) →
+        specs.board (record { cells = set cells i piece }) (rules.at f r)
+          ≡ specs.with_piece (specs.board (record { cells = cells })) (rules.at file rank) (specs.piece_at piece)
+            (rules.at f r)
+    other_square differ =
+        let is_on : ((1 ≤ f × f ≤ 8) × (1 ≤ r × r ≤ 8)) ⊎ (f < 1) ⊎ (8 < f) ⊎ (r < 1) ⊎ (8 < r) = grind in
+        let elsewhere : (eqb f file && eqb r rank) ≡ false = grind_qf only (differ) in
+            elim is_on [
+              inl on ↦ grind_qf only (elsewhere,
+                get_or-set-ne cells i j piece none (apart_from file rank f r on_file on_rank on.0 on.1 differ))
+            | inr (inl off) ↦ grind_qf only (elsewhere, off)
+            | inr (inr (inl off)) ↦ grind_qf only (elsewhere, off)
+            | inr (inr (inr (inl off))) ↦ grind_qf only (elsewhere, off)
+            | inr (inr (inr (inr off))) ↦ grind_qf only (elsewhere, off)
+            ]
+
+pub put_is : (cells : List (Option shapes.Piece)) (s : shapes.Square) (piece : Option shapes.Piece) →
+    On s → length cells ≡ 64 →
+    specs.board (record { cells = set cells ((s.rank - 1) * 8 + (s.file - 1)) piece })
+      ≡ specs.with_piece (specs.board (record { cells = cells })) (specs.square s) (specs.piece_at piece)
+put_is cells s piece on size =
+    fun_ext λ t. cells_after cells s.file s.rank t.file t.rank piece on.0 on.1 size
+
+-- The order in which the code clears and fills squares gives what the rules say.
+pub same_result : (at_b at_a ep beside castles at_corner at_rook : Bool) (arrived corner before : Option rules.Piece) →
+    cond at_b arrived (cond at_a none (cond ep
+        (cond beside none (cond castles (cond at_corner none (cond at_rook corner before)) before))
+        (cond castles (cond at_corner none (cond at_rook corner before)) before)))
+      ≡ cond at_b arrived (cond (at_a || (ep && beside)) none (cond (castles && at_corner) none
+        (cond (castles && at_rook) corner before)))
+same_result at_b at_a ep beside castles at_corner at_rook arrived corner before = grind_qf
+
+-- (cond c f g) at s, for boards f and g
+at_square : (c : Bool) (f g : rules.Board) (s : rules.Square) → cond c f g s ≡ cond c (f s) (g s)
+at_square true f g s = refl
+at_square false f g s = refl
+
+pub after_is : (p : rules.Position) (m : rules.Move) →
+    specs.with_piece (specs.with_piece (specs.after_capture p m.from_square m.to_square) m.from_square none)
+        m.to_square (specs.arrives p m)
+      ≡ rules.board_after p m
+after_is p m = fun_ext λ s.
+    ap (λ it. cond (rules.same_square s b) (specs.arrives p m) (cond (rules.same_square s a) none it))
+        (at_square ep (specs.with_piece rook_moved (rules.at b.file a.rank) none) rook_moved s
+          ∙ ap (λ it. cond ep (cond (rules.same_square s (rules.at b.file a.rank)) none it) it)
+            (at_square castles (specs.with_piece (specs.with_piece p.board (rules.at rook_to a.rank) (p.board corner))
+              corner none) p.board s))
+      ∙ same_result (rules.same_square s b) (rules.same_square s a) ep
+        (rules.same_square s (rules.at b.file a.rank)) castles (rules.same_square s corner)
+        (rules.same_square s (rules.at rook_to a.rank)) (specs.arrives p m) (p.board corner) (p.board s)
+  where
+    a : rules.Square
+    a = m.from_square
+    b : rules.Square
+    b = m.to_square
+    ep : Bool
+    ep = specs.is_en_passant p a b
+    castles : Bool
+    castles = rules.has_piece p.board a p.turn rules.king && eqb (rules.apart a.file b.file) 2
+    corner : rules.Square
+    corner = rules.at (cond (leb b.file 4) 1 8) a.rank
+    rook_to : ℕ
+    rook_to = cond (leb b.file 4) 4 6
+    rook_moved : rules.Board
+    rook_moved = specs.after_rook p a b

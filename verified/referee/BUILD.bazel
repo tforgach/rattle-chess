@@ -1,0 +1,14 @@
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "referee",
+    logic = "//chess/verified:with_chess",
+    visibility = ["//chess:__subpackages__"],
+    deps = [
+        "//chess/verified/board",
+        "//chess/verified/generate",
+        "//chess/verified/moves",
+        "//chess/verified/shapes",
+        "//library/std",
+    ],
+)

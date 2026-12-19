@@ -1,0 +1,49 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Chess.Rules use any_of, at, one_to_eight
+from Prim.Native.Nat use ◌-◌
+from Rattle.board.crate.given use
+    attacked_by-given, attacked_by_on_file-given, in_check-given, in_check_on_file-given, is_blocked-given,
+    is_blocked_on_file-given
+use Rattle.board.specs as specs
+from Rattle.board.specs use board, color, square
+from Rattle.shapes.specs.Lemmas.Scan use Scanned
+
+-- Each loop has found nothing yet.
+
+abbrev pub is_blocked_on_file {𝓁} : is_blocked_on_file-given {𝓁, _}
+is_blocked_on_file = record {
+  ranks = λ now. Scanned (λ rank. specs.blocks (board now.args.board.now) (square now.args.a) (square now.args.b) (at now.args.file rank)) now.rank;
+  ranks-measure = λ now. 9 - now.rank;
+}
+
+abbrev pub is_blocked {𝓁} : is_blocked-given {𝓁, _}
+is_blocked = record {
+  files = λ now. Scanned (λ file. any_of one_to_eight λ rank. specs.blocks (board now.args.board.now) (square now.args.a) (square now.args.b) (at file rank)) now.file;
+  files-measure = λ now. 9 - now.file;
+}
+
+abbrev pub attacked_by_on_file {𝓁} : attacked_by_on_file-given {𝓁, _}
+attacked_by_on_file = record {
+  ranks = λ now. Scanned (λ rank. specs.attacks_as (board now.args.board.now) (color now.args.color) (square now.args.b) (at now.args.file rank)) now.rank;
+  ranks-measure = λ now. 9 - now.rank;
+}
+
+abbrev pub attacked_by {𝓁} : attacked_by-given {𝓁, _}
+attacked_by = record {
+  files = λ now. Scanned (λ file. any_of one_to_eight λ rank. specs.attacks_as (board now.args.board.now) (color now.args.color) (square now.args.b) (at file rank)) now.file;
+  files-measure = λ now. 9 - now.file;
+}
+
+abbrev pub in_check_on_file {𝓁} : in_check_on_file-given {𝓁, _}
+in_check_on_file = record {
+  ranks = λ now. Scanned (λ rank. specs.is_king_in_check (board now.args.board.now) (color now.args.color) (at now.args.file rank)) now.rank;
+  ranks-measure = λ now. 9 - now.rank;
+}
+
+abbrev pub in_check {𝓁} : in_check-given {𝓁, _}
+in_check = record {
+  files = λ now. Scanned (λ file. any_of one_to_eight λ rank. specs.is_king_in_check (board now.args.board.now) (color now.args.color) (at file rank)) now.file;
+  files-measure = λ now. 9 - now.file;
+}

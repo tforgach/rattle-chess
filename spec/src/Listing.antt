@@ -1,0 +1,124 @@
+-- Lists every legal move of a position, by asking `legal` about all conceivable
+-- ones. `tools/check_spec.py` compares the lists with python-chess. Nothing here
+-- is part of the rules.
+
+from Chess.Rules use
+    Board, Color, Kind, Move, Piece, Position, Square, after, at, bishop, black, king, knight, legal,
+    one_to_eight, pawn, queen, rook, start, white
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+
+-- A piece as a number: 0 for none, 1 to 6 for White's and 7 to 12 for Black's
+kinds : List Kind
+kinds = [ pawn, knight, bishop, rook, queen, king ]
+
+nth {ℓ} : {A : Type ℓ} → A → List A → ℕ → A
+nth default [] _ = default
+nth _ (x ∷ _) zero = x
+nth default (_ ∷ rest) (suc n) = nth default rest n
+
+pieces : List (Option Piece)
+unfolding kinds
+pieces = none ∷ colored white kinds (colored black kinds [])
+  where
+    colored : Color → List Kind → List (Option Piece) → List (Option Piece)
+    colored _ [] more = more
+    colored color (kind ∷ rest) more = some (record { color = color; kind = kind }) ∷ colored color rest more
+
+kind_number : Kind → ℕ
+kind_number pawn = 1
+kind_number knight = 2
+kind_number bishop = 3
+kind_number rook = 4
+kind_number queen = 5
+kind_number king = 6
+
+piece_number : Option Piece → ℕ
+unfolding kind_number
+piece_number none = 0
+piece_number (some piece) = side piece.color + kind_number piece.kind
+  where
+    side : Color → ℕ
+    side white = 0
+    side black = 6
+
+-- Eight ranks of eight numbers, from a1. Rank and file 0 are off the board.
+board_of : List (List ℕ) → Board
+unfolding nth pieces
+board_of ranks s = nth none pieces (nth 0 (0 ∷ nth [] ([] ∷ ranks) s.rank) s.file)
+
+flag : Bool → ℕ
+flag b = cond b 1 0
+
+-- A position as one number, in base 100: each square from a1, then the turn, the
+-- rights, and the file and rank of the jumped square.
+number : Position → ℕ
+unfolding piece_number flag
+number p = digits ((((((ranks one_to_eight 0 * 100 + turn p.turn) * 100 + flag p.rights.white_king_side)
+    * 100 + flag p.rights.white_queen_side) * 100 + flag p.rights.black_king_side)
+    * 100 + flag p.rights.black_queen_side)) p.jumped
+  where
+    turn : Color → ℕ
+    turn white = 0
+    turn black = 1
+    files : ℕ → List ℕ → ℕ → ℕ
+    files _ [] total = total
+    files rank (file ∷ rest) total = files rank rest (total * 100 + piece_number (p.board (at file rank)))
+    ranks : List ℕ → ℕ → ℕ
+    ranks [] total = total
+    ranks (rank ∷ rest) total = ranks rest (files rank one_to_eight total)
+    digits : ℕ → Option Square → ℕ
+    digits total none = total * 10000
+    digits total (some s) = (total * 100 + s.file) * 100 + s.rank
+
+-- Each legal move as from, to and promotion, followed by the position after it
+pub legal_moves : Position → List ℕ
+unfolding number kind_number kinds
+legal_moves p = each_square λ a. each_square λ b. each_promotion a b (none ∷ choices kinds)
+  where
+    choices : List Kind → List (Option Kind)
+    choices [] = []
+    choices (kind ∷ rest) = some kind ∷ choices rest
+    promotion_number : Option Kind → ℕ
+    promotion_number none = 0
+    promotion_number (some kind) = kind_number kind
+    each : List ℕ → (ℕ → List ℕ) → List ℕ
+    each [] _ = []
+    each (n ∷ rest) f = f n ++ each rest f
+    each_square : (Square → List ℕ) → List ℕ
+    each_square f = each one_to_eight λ file. each one_to_eight λ rank. f (at file rank)
+    try_move : Move → List ℕ
+    try_move m = cond (legal p m) [
+      ((m.from_square.file * 10 + m.from_square.rank) * 10 + m.to_square.file) * 100
+        + (m.to_square.rank * 10 + promotion_number m.promotion),
+      number (after p m)
+    ] []
+    each_promotion : Square → Square → List (Option Kind) → List ℕ
+    each_promotion _ _ [] = []
+    each_promotion a b (it ∷ rest) =
+        try_move (record { from_square = a; to_square = b; promotion = it }) ++ each_promotion a b rest
+
+pub read : (ranks : List (List ℕ)) → Color → (wk wq bk bq : Bool) → Option Square → Position
+unfolding board_of
+read ranks turn wk wq bk bq jumped = record {
+  board = board_of ranks;
+  turn = turn;
+  rights = record {
+    white_king_side = wk;
+    white_queen_side = wq;
+    black_king_side = bk;
+    black_queen_side = bq;
+  };
+  jumped = jumped;
+}
+
+-- The start, for comparing with python-chess's own
+pub start_number : ℕ
+unfolding number
+start_number = number start
+
+pub start_moves : List ℕ
+unfolding legal_moves
+start_moves = legal_moves start

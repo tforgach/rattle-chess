@@ -1,0 +1,94 @@
+-- How the code's positions and moves stand for those of the rules.
+from Prim.Native.Nat use ℕ
+from native.Bool use eqb, leb
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.Option use Option, none, some
+
+pub use Chess.Rules as rules
+pub from Rattle.board.specs use board, piece_at
+use Rattle.moves.types as types
+pub from Rattle.shapes.specs use color, kind, piece, square
+use Rattle.shapes.types as shapes
+
+abbrev pub square_at : Option shapes.Square → Option rules.Square
+square_at none = none
+square_at (some s) = some (square s)
+
+abbrev pub kind_at : Option shapes.Kind → Option rules.Kind
+kind_at none = none
+kind_at (some k) = some (kind k)
+
+abbrev pub rights : types.Rights → rules.Rights
+rights r = record {
+  white_king_side = r.white_king_side;
+  white_queen_side = r.white_queen_side;
+  black_king_side = r.black_king_side;
+  black_queen_side = r.black_queen_side;
+}
+
+abbrev pub position : types.Position → rules.Position
+position p = record {
+  board = board p.board;
+  turn = color p.turn;
+  rights = rights p.rights;
+  jumped = square_at p.jumped;
+}
+
+abbrev pub move : types.Move → rules.Move
+move m = record {
+  from_square = square m.from_square;
+  to_square = square m.to_square;
+  promotion = kind_at m.promotion;
+}
+
+-- Parts of the rules' definitions, which functions of the code compute
+abbrev pub may_promote_to : rules.Kind → Bool
+may_promote_to rules.pawn = false
+may_promote_to rules.king = false
+may_promote_to _ = true
+
+abbrev pub is_safe : rules.Position → rules.Square → Bool
+is_safe p s = not (rules.attacked_by p.board (rules.other p.turn) s)
+
+abbrev pub with_piece : rules.Board → rules.Square → Option rules.Piece → rules.Board
+with_piece it s piece t = cond (rules.same_square t s) piece (it t)
+
+abbrev pub arrives : rules.Position → rules.Move → Option rules.Piece
+arrives p m = became m.promotion
+  where
+    became : Option rules.Kind → Option rules.Piece
+    became none = p.board m.from_square
+    became (some k) = some (record { color = p.turn; kind = k })
+
+abbrev pub is_en_passant : rules.Position → (a b : rules.Square) → Bool
+is_en_passant p a b =
+    rules.has_piece p.board a p.turn rules.pawn && (rules.pawn_capture p.turn a b && rules.is_jumped p b)
+
+abbrev pub after_rook : rules.Position → (a b : rules.Square) → rules.Board
+after_rook p a b =
+    cond (rules.has_piece p.board a p.turn rules.king && eqb (rules.apart a.file b.file) 2)
+      (with_piece (with_piece p.board (rules.at rook_to a.rank) (p.board corner)) corner none) p.board
+  where
+    corner : rules.Square
+    corner = rules.at (cond (leb b.file 4) 1 8) a.rank
+    rook_to : ℕ
+    rook_to = cond (leb b.file 4) 4 6
+
+abbrev pub untouched : rules.Move → rules.Square → Bool
+untouched m s = not (rules.same_square s m.from_square) && not (rules.same_square s m.to_square)
+
+abbrev pub after_capture : rules.Position → (a b : rules.Square) → rules.Board
+after_capture p a b =
+    cond (is_en_passant p a b) (with_piece (after_rook p a b) (rules.at b.file a.rank) none)
+      (after_rook p a b)
+
+-- The rules' `castles_on`, for any rank
+abbrev pub castles_at :
+    rules.Position → (king_side : Bool) → (rook_file crosses goes_to rank : ℕ) → (a b : rules.Square) → Bool
+castles_at p king_side rook_file crosses goes_to rank a b =
+    (rules.same_square a (rules.at 5 rank) && rules.same_square b (rules.at goes_to rank))
+      && (rules.has_piece p.board (rules.at 5 rank) p.turn rules.king
+        && rules.has_piece p.board (rules.at rook_file rank) p.turn rules.rook)
+      && rules.may_castle p.rights p.turn king_side
+      && rules.clear_path p.board (rules.at 5 rank) (rules.at rook_file rank)
+      && (is_safe p (rules.at 5 rank) && is_safe p (rules.at crosses rank) && is_safe p (rules.at goes_to rank))

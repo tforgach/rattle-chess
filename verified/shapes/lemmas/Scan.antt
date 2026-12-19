@@ -1,0 +1,33 @@
+from Chess.Rules use any_of, one_to_eight
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from native.Bool use eqb
+from std.Bool use Bool, false, true, ◌||◌
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- The test failed for each number before n.
+abbrev pub Scanned : (ℕ → Bool) → ℕ → Type 0
+Scanned test n = (1 ≤ n) × (n ≤ 9) × ((i : ℕ) → 1 ≤ i → i < n → test i ≡ false)
+
+pub scan_start : (test : ℕ → Bool) → Scanned test 1
+scan_start test = (omega, omega, λ i low high. absurd omega)
+
+pub scan_next : (test : ℕ → Bool) (n : ℕ) → Scanned test n → n ≤ 8 → test n ≡ false → Scanned test (n + 1)
+scan_next test n so_far small fails = (omega so_far.0, omega, earlier)
+  where
+    earlier : (i : ℕ) → 1 ≤ i → i < n + 1 → test i ≡ false
+    earlier i low high = let cases : (i < n) ⊎ (i ≡ n) = omega in elim cases [
+        inl before ↦ so_far.2 i low before
+      | inr here ↦ ap test here ∙ fails
+    ]
+
+pub scan_found : (test : ℕ → Bool) (n : ℕ) → Scanned test n → n ≤ 8 → test n ≡ true →
+    any_of one_to_eight test ≡ true
+scan_found test n so_far small holds = grind_qf only (so_far.0, small, holds)
+
+pub scan_end : (test : ℕ → Bool) (n : ℕ) → Scanned test n → 8 < n → any_of one_to_eight test ≡ false
+scan_end test n so_far past =
+    let fails : (i : ℕ) → 1 ≤ i → i ≤ 8 → test i ≡ false = λ i low high. so_far.2 i low omega in
+        grind_qf only (fails 1 omega omega, fails 2 omega omega, fails 3 omega omega, fails 4 omega omega,
+          fails 5 omega omega, fails 6 omega omega, fails 7 omega omega, fails 8 omega omega)

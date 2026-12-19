@@ -1,0 +1,4 @@
+-- The rules of chess
+pub mod Rules
+-- Reading positions and listing moves, to test the rules
+pub mod Listing

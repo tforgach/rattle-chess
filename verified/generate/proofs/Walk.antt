@@ -1,0 +1,67 @@
+-- For loops that add f 1, f 2 and so on up to f 8 to a list
+use Chess.Rules as rules
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.generate.specs use gather
+from native.Bool use leb
+from std.Bool use cond
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- The numbers from n to 8
+abbrev pub onward : ℕ → List ℕ
+onward n =
+    cond (leb n 1) [ 1, 2, 3, 4, 5, 6, 7, 8 ] (
+      cond (leb n 2) [ 2, 3, 4, 5, 6, 7, 8 ] (
+        cond (leb n 3) [ 3, 4, 5, 6, 7, 8 ] (
+          cond (leb n 4) [ 4, 5, 6, 7, 8 ] (
+            cond (leb n 5) [ 5, 6, 7, 8 ] (
+              cond (leb n 6) [ 6, 7, 8 ] (cond (leb n 7) [ 7, 8 ] (cond (leb n 8) [ 8 ] [])))))))
+
+pub one_of_eight : (n : ℕ) → 1 ≤ n → n ≤ 8 →
+    (n ≡ 1) ⊎ (n ≡ 2) ⊎ (n ≡ 3) ⊎ (n ≡ 4) ⊎ (n ≡ 5) ⊎ (n ≡ 6) ⊎ (n ≡ 7) ⊎ (n ≡ 8)
+one_of_eight n low high = omega
+
+onward_next : (n : ℕ) → 1 ≤ n → n ≤ 8 → onward n ≡ n ∷ onward (n + 1)
+onward_next n low high = elim (one_of_eight n low high) [
+    inl e ↦ rw e refl
+  | inr (inl e) ↦ rw e refl
+  | inr (inr (inl e)) ↦ rw e refl
+  | inr (inr (inr (inl e))) ↦ rw e refl
+  | inr (inr (inr (inr (inl e)))) ↦ rw e refl
+  | inr (inr (inr (inr (inr (inl e))))) ↦ rw e refl
+  | inr (inr (inr (inr (inr (inr (inl e)))))) ↦ rw e refl
+  | inr (inr (inr (inr (inr (inr (inr e)))))) ↦ rw e refl
+]
+
+onward_end : (n : ℕ) → 8 < n → onward n ≡ []
+onward_end n past = grind_qf
+
+-- With what is left to add, the list comes to `total`.
+abbrev pub Walked : (ℕ → List rules.Move) → ℕ → (now total : List rules.Move) → Type 0
+Walked f n now total = (1 ≤ n) × (now ++ gather (onward n) f ≡ total)
+
+pub walk_next : (f : ℕ → List rules.Move) (n next : ℕ) (before after total : List rules.Move) →
+    Walked f n before total → n ≤ 8 → after ≡ before ++ f n → next ≡ n + 1 → Walked f next after total
+walk_next f n next before after total so_far small adds is_next =
+    (omega (so_far.0, is_next),
+      ap (λ it. after ++ gather (onward it) f) is_next
+        ∙ ap (λ it. it ++ gather (onward (n + 1)) f) adds
+        ∙ append_assoc before (f n) (gather (onward (n + 1)) f)
+        ∙ ap (λ it. before ++ gather it f) (sym (onward_next n so_far.0 small))
+        ∙ so_far.1)
+
+pub walk_end : (f : ℕ → List rules.Move) (n : ℕ) (now total : List rules.Move) →
+    Walked f n now total → 8 < n → now ≡ total
+walk_end f n now total so_far past =
+    sym (append-nil now) ∙ ap (λ it. now ++ gather it f) (sym (onward_end n past)) ∙ so_far.1
+
+pub joined : {X : Type 0} {start l1 l2 l3 l4 l5 c1 c2 c3 c4 c5 : List X} →
+    l1 ≡ start ++ c1 → l2 ≡ l1 ++ c2 → l3 ≡ l2 ++ c3 → l4 ≡ l3 ++ c4 → l5 ≡ l4 ++ c5 →
+    l5 ≡ start ++ (c1 ++ (c2 ++ (c3 ++ (c4 ++ c5))))
+joined {X} {start} {c1} {c2} {c3} {c4} {c5} e1 e2 e3 e4 e5 =
+    e5 ∙ ap (λ it. it ++ c5) (e4 ∙ ap (λ it. it ++ c4) (e3 ∙ ap (λ it. it ++ c3) (e2 ∙ ap (λ it. it ++ c2) e1)))
+      ∙ append_assoc (start ++ c1 ++ c2 ++ c3) c4 c5
+      ∙ append_assoc (start ++ c1 ++ c2) c3 (c4 ++ c5)
+      ∙ append_assoc (start ++ c1) c2 (c3 ++ (c4 ++ c5))
+      ∙ append_assoc start c1 (c2 ++ (c3 ++ (c4 ++ c5)))

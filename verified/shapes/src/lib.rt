@@ -1,0 +1,135 @@
+//! Pieces, squares and the shapes of moves. Each function answers what the
+//! definition of that name in the rules does.
+
+#![targets("x86_64-linux")]
+#![total]
+
+#[derive(Clone, Copy)]
+pub enum Color {
+    White,
+    Black,
+}
+
+#[derive(Clone, Copy)]
+pub enum Kind {
+    Pawn,
+    Knight,
+    Bishop,
+    Rook,
+    Queen,
+    King,
+}
+
+#[derive(Clone, Copy)]
+pub struct Piece {
+    pub color: Color,
+    pub kind: Kind,
+}
+
+/// A square of the board. Files a to h are 1 to 8, and so are the ranks.
+#[derive(Clone, Copy)]
+pub struct Square {
+    pub file: u8,
+    pub rank: u8,
+    pub ghost files: { 1 ≤ file × file ≤ 8 },
+    pub ghost ranks: { 1 ≤ rank × rank ≤ 8 },
+}
+
+pub fn other(color: Color) -> Color
+    ensures { specs.color result ≡ specs.rules.other (specs.color color) }
+{
+    match color {
+        Color::White => Color::Black,
+        Color::Black => Color::White,
+    }
+}
+
+pub fn same_color(a: Color, b: Color) -> bool
+    ensures { result ≡ specs.rules.same_color (specs.color a) (specs.color b) }
+{
+    match (a, b) {
+        (Color::White, Color::White) => true,
+        (Color::Black, Color::Black) => true,
+        _ => false,
+    }
+}
+
+pub fn same_kind(a: Kind, b: Kind) -> bool
+    ensures { result ≡ specs.rules.same_kind (specs.kind a) (specs.kind b) }
+{
+    match (a, b) {
+        (Kind::Pawn, Kind::Pawn) => true,
+        (Kind::Knight, Kind::Knight) => true,
+        (Kind::Bishop, Kind::Bishop) => true,
+        (Kind::Rook, Kind::Rook) => true,
+        (Kind::Queen, Kind::Queen) => true,
+        (Kind::King, Kind::King) => true,
+        _ => false,
+    }
+}
+
+pub fn same_square(a: Square, b: Square) -> bool
+    ensures { result ≡ specs.rules.same_square (specs.square a) (specs.square b) }
+{
+    a.file == b.file && a.rank == b.rank
+}
+
+pub fn apart(x: u8, y: u8) -> u8
+    ensures { result ≡ specs.rules.apart x y }
+{
+    if x < y { y - x } else { x - y }
+}
+
+pub fn straight(a: Square, b: Square) -> bool
+    ensures { result ≡ specs.rules.straight (specs.square a) (specs.square b) }
+{
+    !same_square(a, b) && (a.file == b.file || a.rank == b.rank)
+}
+
+pub fn diagonal(a: Square, b: Square) -> bool
+    ensures { result ≡ specs.rules.diagonal (specs.square a) (specs.square b) }
+{
+    !same_square(a, b) && apart(a.file, b.file) == apart(a.rank, b.rank)
+}
+
+pub fn knight_jump(a: Square, b: Square) -> bool
+    ensures { result ≡ specs.rules.knight_jump (specs.square a) (specs.square b) }
+{
+    let files = apart(a.file, b.file);
+    let ranks = apart(a.rank, b.rank);
+    (files == 1 && ranks == 2) || (files == 2 && ranks == 1)
+}
+
+pub fn king_step(a: Square, b: Square) -> bool
+    ensures { result ≡ specs.rules.king_step (specs.square a) (specs.square b) }
+{
+    !same_square(a, b) && apart(a.file, b.file) <= 1 && apart(a.rank, b.rank) <= 1
+}
+
+/// Whether b is this many ranks ahead of a, as this color sees it
+pub fn ahead(color: Color, ranks: u8, a: Square, b: Square) -> bool
+    requires { ranks ≤ 2 }
+    ensures { result ≡ specs.rules.ahead (specs.color color) ranks (specs.square a) (specs.square b) }
+{
+    match color {
+        Color::White => b.rank == a.rank + ranks,
+        Color::Black => a.rank == b.rank + ranks,
+    }
+}
+
+pub fn pawn_capture(color: Color, a: Square, b: Square) -> bool
+    ensures { result ≡ specs.rules.pawn_capture (specs.color color) (specs.square a) (specs.square b) }
+{
+    apart(a.file, b.file) == 1 && ahead(color, 1, a, b)
+}
+
+/// Whether s lies strictly between a and b, on the line that joins them
+pub fn between(a: Square, b: Square, s: Square) -> bool
+    ensures { result ≡ specs.rules.between (specs.square a) (specs.square b) (specs.square s) }
+{
+    !same_square(s, a)
+        && !same_square(s, b)
+        && apart(a.file, s.file) + apart(s.file, b.file) == apart(a.file, b.file)
+        && apart(a.rank, s.rank) + apart(s.rank, b.rank) == apart(a.rank, b.rank)
+        && (straight(a, b) || diagonal(a, s))
+}

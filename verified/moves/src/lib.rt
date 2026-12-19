@@ -1,0 +1,310 @@
+//! Positions, moves, and whether a move is legal. Each function answers what
+//! the definition of that name in the rules does.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use board::{Board, at, attacked_by, attacks, clear_path, has_color, has_piece, in_check, is_empty};
+use shapes::{Color, Kind, Piece, Square, ahead, apart, other, pawn_capture, same_square};
+
+/// Whether each side may still castle
+#[derive(Clone, Copy)]
+pub struct Rights {
+    pub white_king_side: bool,
+    pub white_queen_side: bool,
+    pub black_king_side: bool,
+    pub black_queen_side: bool,
+}
+
+#[derive(Clone, Copy)]
+pub struct Position {
+    pub board: Board,
+    pub turn: Color,
+    pub rights: Rights,
+    /// The square that a pawn jumped over, if the last move was a pawn's two squares
+    pub jumped: Option<Square>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Move {
+    pub from_square: Square,
+    pub to_square: Square,
+    pub promotion: Option<Kind>,
+}
+
+fn is_jumped(p: &Position, s: Square) -> bool
+    ensures { result ≡ specs.rules.is_jumped (specs.position p.now) (specs.square s) }
+{
+    match p.jumped {
+        None => false,
+        Some(it) => same_square(it, s),
+    }
+}
+
+fn first_rank(color: Color) -> u8
+    ensures value { result ≡ specs.rules.first_rank (specs.color color) }
+    ensures range { 1 ≤ result × result ≤ 8 }
+{
+    match color {
+        Color::White => 1,
+        Color::Black => 8,
+    }
+}
+
+fn pawn_rank(color: Color) -> u8
+    ensures { result ≡ specs.rules.pawn_rank (specs.color color) }
+{
+    match color {
+        Color::White => 2,
+        Color::Black => 7,
+    }
+}
+
+fn is_double_step(color: Color, a: Square, b: Square) -> bool
+    ensures { result ≡ specs.rules.is_double_step (specs.color color) (specs.square a) (specs.square b) }
+{
+    a.file == b.file && a.rank == pawn_rank(color) && ahead(color, 2, a, b)
+}
+
+fn pawn_move(p: &Position, a: Square, b: Square) -> bool
+    ensures { result ≡ specs.rules.pawn_move (specs.position p.now) (specs.square a) (specs.square b) }
+{
+    (a.file == b.file && ahead(p.turn, 1, a, b) && is_empty(&p.board, b))
+        || (is_double_step(p.turn, a, b) && clear_path(&p.board, a, b) && is_empty(&p.board, b))
+        || (pawn_capture(p.turn, a, b) && (has_color(&p.board, b, other(p.turn)) || is_jumped(p, b)))
+}
+
+fn may_promote_to(kind: Kind) -> bool
+    ensures { result ≡ specs.may_promote_to (specs.kind kind) }
+{
+    match kind {
+        Kind::Pawn => false,
+        Kind::King => false,
+        _ => true,
+    }
+}
+
+fn promotion_fits(p: &Position, m: Move) -> bool
+    ensures { result ≡ specs.rules.promotion_fits (specs.position p.now) (specs.move m) }
+{
+    let promotes = has_piece(&p.board, m.from_square, p.turn, Kind::Pawn)
+        && m.to_square.rank == first_rank(other(p.turn));
+    match m.promotion {
+        None => !promotes,
+        Some(kind) => promotes && may_promote_to(kind),
+    }
+}
+
+fn may_castle(r: Rights, color: Color, king_side: bool) -> bool
+    ensures { result ≡ specs.rules.may_castle (specs.rights r) (specs.color color) king_side }
+{
+    match color {
+        Color::White => if king_side { r.white_king_side } else { r.white_queen_side },
+        Color::Black => if king_side { r.black_king_side } else { r.black_queen_side },
+    }
+}
+
+fn is_safe(p: &Position, s: Square) -> bool
+    ensures { result ≡ specs.is_safe (specs.position p.now) (specs.square s) }
+{
+    !attacked_by(&p.board, other(p.turn), s)
+}
+
+/// Castling on one side of the board, for a king and a rook on this rank
+fn castles_at(p: &Position, king_side: bool, rook_file: u8, crosses: u8, goes_to: u8, rank: u8, a: Square, b: Square) -> bool
+    requires { (1 ≤ rook_file × rook_file ≤ 8) × (1 ≤ crosses × crosses ≤ 8) × (1 ≤ goes_to × goes_to ≤ 8) × (1 ≤ rank × rank ≤ 8) }
+    ensures { result ≡ specs.castles_at (specs.position p.now) king_side rook_file crosses goes_to rank (specs.square a) (specs.square b) }
+{
+    let king = Square { file: 5, rank };
+    let rook = Square { file: rook_file, rank };
+    let king_home = same_square(a, king);
+    if !king_home {
+        return false;
+    }
+    let king_lands = same_square(b, Square { file: goes_to, rank });
+    if !king_lands {
+        return false;
+    }
+    let has_king = has_piece(&p.board, king, p.turn, Kind::King);
+    if !has_king {
+        return false;
+    }
+    let has_rook = has_piece(&p.board, rook, p.turn, Kind::Rook);
+    if !has_rook {
+        return false;
+    }
+    let has_right = may_castle(p.rights, p.turn, king_side);
+    if !has_right {
+        return false;
+    }
+    let is_clear = clear_path(&p.board, king, rook);
+    if !is_clear {
+        return false;
+    }
+    let safe_start = is_safe(p, king);
+    if !safe_start {
+        return false;
+    }
+    let safe_crossing = is_safe(p, Square { file: crosses, rank });
+    if !safe_crossing {
+        return false;
+    }
+    let safe_end = is_safe(p, Square { file: goes_to, rank });
+    if !safe_end {
+        return false;
+    }
+    true
+}
+
+fn castles_on(p: &Position, king_side: bool, rook_file: u8, crosses: u8, goes_to: u8, a: Square, b: Square) -> bool
+    requires { (1 ≤ rook_file × rook_file ≤ 8) × (1 ≤ crosses × crosses ≤ 8) × (1 ≤ goes_to × goes_to ≤ 8) }
+    ensures { result ≡ specs.rules.castles_on (specs.position p.now) king_side rook_file crosses goes_to (specs.square a) (specs.square b) }
+{
+    castles_at(p, king_side, rook_file, crosses, goes_to, first_rank(p.turn), a, b)
+}
+
+fn castles(p: &Position, a: Square, b: Square) -> bool
+    ensures { result ≡ specs.rules.castles (specs.position p.now) (specs.square a) (specs.square b) }
+{
+    castles_on(p, true, 8, 6, 7, a, b) || castles_on(p, false, 1, 4, 3, a, b)
+}
+
+/// The board with this on s instead
+fn put(board: &Board, s: Square, piece: Option<Piece>) -> Board
+    ensures { specs.board result ≡ specs.with_piece (specs.board board.now) (specs.square s) (specs.piece_at piece) }
+{
+    let mut cells = board.cells;
+    cells[((s.rank - 1) * 8 + (s.file - 1)) as usize] = piece;
+    Board { cells }
+}
+
+/// The piece that moved, or what it became
+fn arrives(p: &Position, m: Move) -> Option<Piece>
+    ensures { specs.piece_at result ≡ specs.arrives (specs.position p.now) (specs.move m) }
+{
+    match m.promotion {
+        None => at(&p.board, m.from_square),
+        Some(kind) => Some(Piece { color: p.turn, kind }),
+    }
+}
+
+fn is_en_passant(p: &Position, a: Square, b: Square) -> bool
+    ensures { result ≡ specs.is_en_passant (specs.position p.now) (specs.square a) (specs.square b) }
+{
+    has_piece(&p.board, a, p.turn, Kind::Pawn) && pawn_capture(p.turn, a, b) && is_jumped(p, b)
+}
+
+/// First the rook's part of castling, and then the king's
+fn after_rook(p: &Position, a: Square, b: Square) -> Board
+    ensures { specs.board result ≡ specs.after_rook (specs.position p.now) (specs.square a) (specs.square b) }
+{
+    if has_piece(&p.board, a, p.turn, Kind::King) && apart(a.file, b.file) == 2 {
+        let (rook_from, rook_to) = if b.file <= 4 { (1, 4) } else { (8, 6) };
+        let corner = Square { file: rook_from, rank: a.rank };
+        let moved = put(&p.board, Square { file: rook_to, rank: a.rank }, at(&p.board, corner));
+        return put(&moved, corner, None);
+    }
+    p.board
+}
+
+/// Then the pawn that en passant takes
+fn after_capture(p: &Position, a: Square, b: Square) -> Board
+    ensures { specs.board result ≡ specs.after_capture (specs.position p.now) (specs.square a) (specs.square b) }
+{
+    let board = after_rook(p, a, b);
+    if is_en_passant(p, a, b) {
+        return put(&board, Square { file: b.file, rank: a.rank }, None);
+    }
+    board
+}
+
+pub fn board_after(p: &Position, m: Move) -> Board
+    ensures { specs.board result ≡ specs.rules.board_after (specs.position p.now) (specs.move m) }
+{
+    let cleared = after_capture(p, m.from_square, m.to_square);
+    let left = put(&cleared, m.from_square, None);
+    put(&left, m.to_square, arrives(p, m))
+}
+
+fn untouched(m: Move, s: Square) -> bool
+    ensures { result ≡ specs.untouched (specs.move m) (specs.square s) }
+{
+    !same_square(s, m.from_square) && !same_square(s, m.to_square)
+}
+
+fn rights_after(r: Rights, m: Move) -> Rights
+    ensures { specs.rights result ≡ specs.rules.rights_after (specs.rights r) (specs.move m) }
+{
+    let white = untouched(m, Square { file: 5, rank: 1 });
+    let black = untouched(m, Square { file: 5, rank: 8 });
+    Rights {
+        white_king_side: r.white_king_side && white && untouched(m, Square { file: 8, rank: 1 }),
+        white_queen_side: r.white_queen_side && white && untouched(m, Square { file: 1, rank: 1 }),
+        black_king_side: r.black_king_side && black && untouched(m, Square { file: 8, rank: 8 }),
+        black_queen_side: r.black_queen_side && black && untouched(m, Square { file: 1, rank: 8 }),
+    }
+}
+
+fn jumped_after(p: &Position, m: Move) -> Option<Square>
+    ensures { specs.square_at result ≡ specs.rules.jumped_after (specs.position p.now) (specs.move m) }
+{
+    let a = m.from_square;
+    if has_piece(&p.board, a, p.turn, Kind::Pawn) && is_double_step(p.turn, a, m.to_square) {
+        let rank = match p.turn {
+            Color::White => 3,
+            Color::Black => 6,
+        };
+        return Some(Square { file: a.file, rank });
+    }
+    None
+}
+
+/// The position after a move
+pub fn after(p: &Position, m: Move) -> Position
+    ensures { specs.position result ≡ specs.rules.after (specs.position p.now) (specs.move m) }
+{
+    Position {
+        board: board_after(p, m),
+        turn: other(p.turn),
+        rights: rights_after(p.rights, m),
+        jumped: jumped_after(p, m),
+    }
+}
+
+fn moves_like(p: &Position, a: Square, b: Square) -> bool
+    ensures { result ≡ specs.rules.moves_like (specs.position p.now) (specs.square a) (specs.square b) }
+{
+    match at(&p.board, a) {
+        None => false,
+        Some(piece) => match piece.kind {
+            Kind::Pawn => pawn_move(p, a, b),
+            Kind::King => attacks(&p.board, a, b) || castles(p, a, b),
+            _ => attacks(&p.board, a, b),
+        },
+    }
+}
+
+/// Whether the rules of chess allow the move
+pub fn legal(p: &Position, m: Move) -> bool
+    ensures { result ≡ specs.rules.legal (specs.position p.now) (specs.move m) }
+{
+    let moves_own = has_color(&p.board, m.from_square, p.turn);
+    if !moves_own {
+        return false;
+    }
+    let takes_own = has_color(&p.board, m.to_square, p.turn);
+    if takes_own {
+        return false;
+    }
+    let moves_well = moves_like(p, m.from_square, m.to_square);
+    if !moves_well {
+        return false;
+    }
+    let promotes_well = promotion_fits(p, m);
+    if !promotes_well {
+        return false;
+    }
+    let board = board_after(p, m);
+    let exposed = in_check(&board, p.turn);
+    !exposed
+}

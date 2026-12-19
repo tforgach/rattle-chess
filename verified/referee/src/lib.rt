@@ -1,0 +1,76 @@
+//! Follows a game by the rules, and has the last word on each move that the
+//! engine plays. The search may suggest anything.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use board::Board;
+use generate::legal_moves;
+use moves::{Move, Position, Rights, after, legal};
+use shapes::{Color, Kind, Piece};
+
+/// Where a game starts
+pub fn start() -> Position
+    ensures { specs.position result ≡ specs.rules.start }
+{
+    let wp = Some(Piece { color: Color::White, kind: Kind::Pawn });
+    let wn = Some(Piece { color: Color::White, kind: Kind::Knight });
+    let wb = Some(Piece { color: Color::White, kind: Kind::Bishop });
+    let wr = Some(Piece { color: Color::White, kind: Kind::Rook });
+    let wq = Some(Piece { color: Color::White, kind: Kind::Queen });
+    let wk = Some(Piece { color: Color::White, kind: Kind::King });
+    let bp = Some(Piece { color: Color::Black, kind: Kind::Pawn });
+    let bn = Some(Piece { color: Color::Black, kind: Kind::Knight });
+    let bb = Some(Piece { color: Color::Black, kind: Kind::Bishop });
+    let br = Some(Piece { color: Color::Black, kind: Kind::Rook });
+    let bq = Some(Piece { color: Color::Black, kind: Kind::Queen });
+    let bk = Some(Piece { color: Color::Black, kind: Kind::King });
+    let cells = [
+        wr, wn, wb, wq, wk, wb, wn, wr,
+        wp, wp, wp, wp, wp, wp, wp, wp,
+        None, None, None, None, None, None, None, None,
+        None, None, None, None, None, None, None, None,
+        None, None, None, None, None, None, None, None,
+        None, None, None, None, None, None, None, None,
+        bp, bp, bp, bp, bp, bp, bp, bp,
+        br, bn, bb, bq, bk, bb, bn, br,
+    ];
+    Position {
+        board: Board { cells },
+        turn: Color::White,
+        rights: Rights {
+            white_king_side: true,
+            white_queen_side: true,
+            black_king_side: true,
+            black_queen_side: true,
+        },
+        jumped: None,
+    }
+}
+
+/// The position after a move, or `None` if the move is illegal
+pub fn play(p: &Position, m: Move) -> Option<Position>
+    ensures { specs.Plays (specs.position p.now) (specs.move m) result }
+{
+    if legal(p, m) {
+        return Some(after(p, m));
+    }
+    None
+}
+
+/// The suggested move if it is legal, or else another legal move. It is `None`
+/// only if the rules allow no move at all.
+pub fn approve(p: &Position, suggestion: Option<Move>) -> Option<Move>
+    ensures { specs.Approves (specs.position p.now) result }
+{
+    if let Some(m) = suggestion {
+        if legal(p, m) {
+            return Some(m);
+        }
+    }
+    let all = legal_moves(p);
+    if all.len() == 0 {
+        return None;
+    }
+    Some(all[0])
+}

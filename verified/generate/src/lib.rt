@@ -1,0 +1,80 @@
+//! The list of all legal moves.
+
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from std.List use Mem };
+
+use moves::{Move, Position, legal};
+use shapes::{Kind, Square};
+
+/// Adds the move if it is legal
+fn consider(p: &Position, m: Move, out: &mut Vec<Move>)
+    ensures { specs.moves out.new ≡ specs.moves out.old ++ specs.if_legal (specs.position p.now) (specs.move m) }
+{
+    if legal(p, m) {
+        out.push(m);
+    }
+}
+
+/// Adds the legal moves between two squares, of which there are several if a pawn promotes
+fn consider_all(p: &Position, a: Square, b: Square, out: &mut Vec<Move>)
+    ensures { specs.moves out.new ≡ specs.moves out.old ++ specs.choices (specs.position p.now) (specs.square a) (specs.square b) }
+{
+    consider(p, Move { from_square: a, to_square: b, promotion: None }, &mut *out);
+    consider(p, Move { from_square: a, to_square: b, promotion: Some(Kind::Queen) }, &mut *out);
+    consider(p, Move { from_square: a, to_square: b, promotion: Some(Kind::Rook) }, &mut *out);
+    consider(p, Move { from_square: a, to_square: b, promotion: Some(Kind::Bishop) }, &mut *out);
+    consider(p, Move { from_square: a, to_square: b, promotion: Some(Kind::Knight) }, &mut *out);
+}
+
+fn to_file(p: &Position, a: Square, file: u8, out: &mut Vec<Move>)
+    requires { 1 ≤ file × file ≤ 8 }
+    ensures { specs.moves out.new ≡ specs.moves out.old ++ specs.to_file (specs.position p.now) (specs.square a) file }
+{
+    let mut rank = 1;
+    'ranks: while rank <= 8 {
+        consider_all(p, a, Square { file, rank }, &mut *out);
+        rank += 1;
+    }
+}
+
+fn to_all(p: &Position, a: Square, out: &mut Vec<Move>)
+    ensures { specs.moves out.new ≡ specs.moves out.old ++ specs.to_all (specs.position p.now) (specs.square a) }
+{
+    let mut file = 1;
+    'files: while file <= 8 {
+        to_file(p, a, file, &mut *out);
+        file += 1;
+    }
+}
+
+fn from_file(p: &Position, file: u8, out: &mut Vec<Move>)
+    requires { 1 ≤ file × file ≤ 8 }
+    ensures { specs.moves out.new ≡ specs.moves out.old ++ specs.from_file (specs.position p.now) file }
+{
+    let mut rank = 1;
+    'ranks: while rank <= 8 {
+        to_all(p, Square { file, rank }, &mut *out);
+        rank += 1;
+    }
+}
+
+fn from_all(p: &Position, out: &mut Vec<Move>)
+    ensures { specs.moves out.new ≡ specs.moves out.old ++ specs.from_all (specs.position p.now) }
+{
+    let mut file = 1;
+    'files: while file <= 8 {
+        from_file(p, file, &mut *out);
+        file += 1;
+    }
+}
+
+/// Every legal move, and nothing else. **This is the theorem that the project is about.**
+pub fn legal_moves(p: &Position) -> Vec<Move>
+    ensures { (m : specs.rules.Move) → Mem m (specs.moves result) ↔ (specs.rules.legal (specs.position p.now) m ≡ true) }
+{
+    let mut out = Vec::new();
+    from_all(p, &mut out);
+    out
+}

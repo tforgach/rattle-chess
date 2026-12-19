@@ -1,0 +1,11 @@
+[package]
+name = "engine"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+# Set by docker/build.sh. Cargo can't build the proved crates.
+proved = []
+
+[dependencies]
+rules = { path = "../rules" }

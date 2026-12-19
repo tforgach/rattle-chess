@@ -1,0 +1,125 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Chess.Rules use any_of, at, one_to_eight
+use Rattle.board.crate.needs as needs
+use Rattle.board.specs as specs
+from Rattle.board.specs use board, color, square
+pub from Rattle.core.specs.Lemmas.Auto use with_elements as default_tactic
+from Rattle.shapes.specs.Lemmas.Scan use scan_end, scan_found, scan_next, scan_start
+from std.Path use refl, sym, ◌∙◌
+
+pub is_blocked_on_file-ranks-init {𝓁} : needs.is_blocked_on_file-ranks-init-goal {𝓁}
+is_blocked_on_file-ranks-init known = scan_start (λ rank. specs.blocks (board known.args.board.now) (square known.args.a) (square known.args.b) (at known.args.file rank))
+
+pub is_blocked_on_file-ranks-preserved {𝓁} : needs.is_blocked_on_file-ranks-preserved-goal {𝓁}
+is_blocked_on_file-ranks-preserved known =
+    rw known.rank.is (
+      scan_next (λ rank. specs.blocks (board known.args.board.now) (square known.args.a) (square known.args.b) (at known.args.file rank)) known.ranks.rank known.ranks.invariant known.ranks-test.is
+        (sym known.blocks.ensures.value ∙ known.if-blocks.is))
+
+pub is_blocked_on_file-returns-then-blocks {𝓁} : needs.is_blocked_on_file-returns-then-blocks-goal {𝓁}
+is_blocked_on_file-returns-then-blocks known =
+    sym (
+      scan_found (λ rank. specs.blocks (board known.args.board.now) (square known.args.a) (square known.args.b) (at known.args.file rank)) known.ranks.rank known.ranks.invariant known.ranks-test.is
+        (sym known.blocks.ensures.value ∙ known.if-blocks.is))
+
+pub is_blocked_on_file-returns {𝓁} : needs.is_blocked_on_file-returns-goal {𝓁}
+is_blocked_on_file-returns known =
+    sym (scan_end (λ rank. specs.blocks (board known.args.board.now) (square known.args.a) (square known.args.b) (at known.args.file rank)) known.ranks.rank known.ranks.invariant known.ranks-test.is)
+
+pub is_blocked-files-init {𝓁} : needs.is_blocked-files-init-goal {𝓁}
+is_blocked-files-init known = scan_start (λ file. any_of one_to_eight λ rank. specs.blocks (board known.args.board.now) (square known.args.a) (square known.args.b) (at file rank))
+
+pub is_blocked-files-preserved {𝓁} : needs.is_blocked-files-preserved-goal {𝓁}
+is_blocked-files-preserved known =
+    rw known.file.is (
+      scan_next (λ file. any_of one_to_eight λ rank. specs.blocks (board known.args.board.now) (square known.args.a) (square known.args.b) (at file rank)) known.files.file known.files.invariant known.files-test.is
+        (sym known.is_blocked_on_file.ensures.value ∙ known.if-is_blocked_on_file.is))
+
+pub is_blocked-returns-then-is_blocked_on_file {𝓁} : needs.is_blocked-returns-then-is_blocked_on_file-goal {𝓁}
+is_blocked-returns-then-is_blocked_on_file known =
+    sym (
+      scan_found (λ file. any_of one_to_eight λ rank. specs.blocks (board known.args.board.now) (square known.args.a) (square known.args.b) (at file rank)) known.files.file known.files.invariant known.files-test.is
+        (sym known.is_blocked_on_file.ensures.value ∙ known.if-is_blocked_on_file.is))
+
+pub is_blocked-returns {𝓁} : needs.is_blocked-returns-goal {𝓁}
+is_blocked-returns known =
+    sym (scan_end (λ file. any_of one_to_eight λ rank. specs.blocks (board known.args.board.now) (square known.args.a) (square known.args.b) (at file rank)) known.files.file known.files.invariant known.files-test.is)
+
+pub attacked_by_on_file-ranks-init {𝓁} : needs.attacked_by_on_file-ranks-init-goal {𝓁}
+attacked_by_on_file-ranks-init known = scan_start (λ rank. specs.attacks_as (board known.args.board.now) (color known.args.color) (square known.args.b) (at known.args.file rank))
+
+pub attacked_by_on_file-ranks-preserved {𝓁} : needs.attacked_by_on_file-ranks-preserved-goal {𝓁}
+attacked_by_on_file-ranks-preserved known =
+    rw known.rank.is (
+      scan_next (λ rank. specs.attacks_as (board known.args.board.now) (color known.args.color) (square known.args.b) (at known.args.file rank)) known.ranks.rank known.ranks.invariant known.ranks-test.is
+        (sym known.attacks_as.ensures.value ∙ known.if-attacks_as.is))
+
+pub attacked_by_on_file-returns-then-attacks_as {𝓁} : needs.attacked_by_on_file-returns-then-attacks_as-goal {𝓁}
+attacked_by_on_file-returns-then-attacks_as known =
+    sym (
+      scan_found (λ rank. specs.attacks_as (board known.args.board.now) (color known.args.color) (square known.args.b) (at known.args.file rank)) known.ranks.rank known.ranks.invariant known.ranks-test.is
+        (sym known.attacks_as.ensures.value ∙ known.if-attacks_as.is))
+
+pub attacked_by_on_file-returns {𝓁} : needs.attacked_by_on_file-returns-goal {𝓁}
+attacked_by_on_file-returns known =
+    sym (scan_end (λ rank. specs.attacks_as (board known.args.board.now) (color known.args.color) (square known.args.b) (at known.args.file rank)) known.ranks.rank known.ranks.invariant known.ranks-test.is)
+
+pub attacked_by-files-init {𝓁} : needs.attacked_by-files-init-goal {𝓁}
+attacked_by-files-init known = scan_start (λ file. any_of one_to_eight λ rank. specs.attacks_as (board known.args.board.now) (color known.args.color) (square known.args.b) (at file rank))
+
+pub attacked_by-files-preserved {𝓁} : needs.attacked_by-files-preserved-goal {𝓁}
+attacked_by-files-preserved known =
+    rw known.file.is (
+      scan_next (λ file. any_of one_to_eight λ rank. specs.attacks_as (board known.args.board.now) (color known.args.color) (square known.args.b) (at file rank)) known.files.file known.files.invariant known.files-test.is
+        (sym known.attacked_by_on_file.ensures.value ∙ known.if-attacked_by_on_file.is))
+
+pub attacked_by-returns-then-attacked_by_on_file {𝓁} : needs.attacked_by-returns-then-attacked_by_on_file-goal {𝓁}
+attacked_by-returns-then-attacked_by_on_file known =
+    sym (
+      scan_found (λ file. any_of one_to_eight λ rank. specs.attacks_as (board known.args.board.now) (color known.args.color) (square known.args.b) (at file rank)) known.files.file known.files.invariant known.files-test.is
+        (sym known.attacked_by_on_file.ensures.value ∙ known.if-attacked_by_on_file.is))
+
+pub attacked_by-returns {𝓁} : needs.attacked_by-returns-goal {𝓁}
+attacked_by-returns known =
+    sym (scan_end (λ file. any_of one_to_eight λ rank. specs.attacks_as (board known.args.board.now) (color known.args.color) (square known.args.b) (at file rank)) known.files.file known.files.invariant known.files-test.is)
+
+pub in_check_on_file-ranks-init {𝓁} : needs.in_check_on_file-ranks-init-goal {𝓁}
+in_check_on_file-ranks-init known = scan_start (λ rank. specs.is_king_in_check (board known.args.board.now) (color known.args.color) (at known.args.file rank))
+
+pub in_check_on_file-ranks-preserved {𝓁} : needs.in_check_on_file-ranks-preserved-goal {𝓁}
+in_check_on_file-ranks-preserved known =
+    rw known.rank.is (
+      scan_next (λ rank. specs.is_king_in_check (board known.args.board.now) (color known.args.color) (at known.args.file rank)) known.ranks.rank known.ranks.invariant known.ranks-test.is
+        (sym known.is_king_in_check.ensures.value ∙ known.if-is_king_in_check.is))
+
+pub in_check_on_file-returns-then-is_king_in_check {𝓁} : needs.in_check_on_file-returns-then-is_king_in_check-goal {𝓁}
+in_check_on_file-returns-then-is_king_in_check known =
+    sym (
+      scan_found (λ rank. specs.is_king_in_check (board known.args.board.now) (color known.args.color) (at known.args.file rank)) known.ranks.rank known.ranks.invariant known.ranks-test.is
+        (sym known.is_king_in_check.ensures.value ∙ known.if-is_king_in_check.is))
+
+pub in_check_on_file-returns {𝓁} : needs.in_check_on_file-returns-goal {𝓁}
+in_check_on_file-returns known =
+    sym (scan_end (λ rank. specs.is_king_in_check (board known.args.board.now) (color known.args.color) (at known.args.file rank)) known.ranks.rank known.ranks.invariant known.ranks-test.is)
+
+pub in_check-files-init {𝓁} : needs.in_check-files-init-goal {𝓁}
+in_check-files-init known = scan_start (λ file. any_of one_to_eight λ rank. specs.is_king_in_check (board known.args.board.now) (color known.args.color) (at file rank))
+
+pub in_check-files-preserved {𝓁} : needs.in_check-files-preserved-goal {𝓁}
+in_check-files-preserved known =
+    rw known.file.is (
+      scan_next (λ file. any_of one_to_eight λ rank. specs.is_king_in_check (board known.args.board.now) (color known.args.color) (at file rank)) known.files.file known.files.invariant known.files-test.is
+        (sym known.in_check_on_file.ensures.value ∙ known.if-in_check_on_file.is))
+
+pub in_check-returns-then-in_check_on_file {𝓁} : needs.in_check-returns-then-in_check_on_file-goal {𝓁}
+in_check-returns-then-in_check_on_file known =
+    sym (
+      scan_found (λ file. any_of one_to_eight λ rank. specs.is_king_in_check (board known.args.board.now) (color known.args.color) (at file rank)) known.files.file known.files.invariant known.files-test.is
+        (sym known.in_check_on_file.ensures.value ∙ known.if-in_check_on_file.is))
+
+pub in_check-returns {𝓁} : needs.in_check-returns-goal {𝓁}
+in_check-returns known =
+    sym (scan_end (λ file. any_of one_to_eight λ rank. specs.is_king_in_check (board known.args.board.now) (color known.args.color) (at file rank)) known.files.file known.files.invariant known.files-test.is)
+

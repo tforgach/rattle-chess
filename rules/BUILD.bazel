@@ -1,0 +1,9 @@
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "rules",
+    logic = "//chess/verified:with_chess",
+    root = "src/lib.rs",
+    visibility = ["//chess:__subpackages__"],
+    deps = ["//library/std"],
+)
