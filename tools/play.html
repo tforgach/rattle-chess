@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rattle Chess</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light dark; --page: light-dark(#f4f3ef, #1d1f1e); --text: light-dark(#222, #e8e6e0);
+    --dim: light-dark(#666, #a09d95); --line: light-dark(#d5d2c9, #3a3d3b); }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; flex-wrap: wrap; gap: 28px; justify-content: center;
+    align-items: center; padding: 20px; background: var(--page); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
+  #frame { position: relative; }
+  #board { --cell: min(11.2vh, 11.4vw, 84px); display: grid; grid-template-columns: repeat(8, var(--cell));
+    grid-auto-rows: var(--cell); border-radius: 6px; overflow: hidden; user-select: none; -webkit-user-select: none; }
+  .cell { position: relative; display: grid; place-items: center; padding: 0; border: 0; border-radius: 0;
+    font: calc(var(--cell) * .8)/1 "Apple Symbols", "Segoe UI Symbol", "DejaVu Sans", sans-serif; }
+  .light { background: #e9dfc7; color: #7d8f69; } .dark { background: #7d8f69; color: #e9dfc7; }
+  .last { box-shadow: inset 0 0 0 100px #f2c94c70; }
+  .picked { box-shadow: inset 0 0 0 100px #f2a93ba0; }
+  .check { box-shadow: inset 0 0 0 100px #d9483bb0; }
+  .cell:focus-visible { outline: 3px solid #2f80ed; outline-offset: -3px; }
+  .piece { -webkit-text-stroke: calc(var(--cell) * .045) #222; paint-order: stroke fill; }
+  .w { color: #fff; } .b { color: #2a2a2a; -webkit-text-stroke-color: #ddd; }
+  .mine { cursor: grab; }
+  .target::after { content: ""; position: absolute; width: 28%; height: 28%; border-radius: 50%; background: #0005; }
+  .target.taken::after { width: 92%; height: 92%; background: none; border: calc(var(--cell) * .07) solid #0005; }
+  .label { position: absolute; font: 600 11px system-ui; } .file { right: 4px; bottom: 3px; } .rank { left: 4px; top: 3px; }
+  #promote { position: absolute; inset: 0; display: none; place-content: center; grid-auto-flow: column; gap: 8px; background: #0008; }
+  #promote button { width: 76px; height: 76px; font-size: 52px; line-height: 1; background: #e9dfc7; }
+  aside { width: 270px; display: flex; flex-direction: column; gap: 14px; }
+  h1 { font-size: 19px; margin: 0; } #status { font-weight: 600; min-height: 1.5em; }
+  #info { color: var(--dim); font-size: 13px; min-height: 3em; }
+  #moves { height: 260px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px;
+    display: grid; grid-template-columns: 2.4em 1fr 1fr; align-content: start; font-variant-numeric: tabular-nums; }
+  #moves i { color: var(--dim); font-style: normal; }
+  .row { display: flex; gap: 8px; align-items: center; } .row label { flex: 1; }
+  button, select { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit; }
+  select { background: var(--page); } .row button { flex: 1; cursor: pointer; } button:disabled { opacity: .5; cursor: default; }
+</style>
+<div id="frame"><div id="board"></div><div id="promote"></div></div>
+<aside>
+  <h1 id="name">Rattle Chess</h1>
+  <div id="status" role="status">Starting…</div>
+  <div id="moves"></div>
+  <div id="info"></div>
+  <div class="row"><label for="level">Level</label>
+    <select id="level">
+      <option value="easy">Easy</option><option value="medium">Medium</option>
+      <option value="hard" selected>Hard, 1 second</option><option value="hardest">Hardest, 5 seconds</option>
+    </select></div>
+  <div class="row"><button id="white">New as White</button><button id="black">New as Black</button></div>
+  <div class="row"><button id="undo">Take back</button></div>
+</aside>
+<script>
+const $ = id => document.getElementById(id);
+const SHAPES = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
+const NAMES = { k: "king", q: "queen", r: "rook", b: "bishop", n: "knight", p: "pawn" };
+const isWhite = piece => piece === piece.toUpperCase();
+let game = null, picked = null, busy = false, problem = "";
+
+function drawPiece(piece) {
+  const span = document.createElement("span");
+  span.className = "piece " + (isWhite(piece) ? "w" : "b");
+  span.textContent = SHAPES[piece.toLowerCase()] + "\uFE0E"; // As text, not emoji
+  return span;
+}
+
+const canMove = () => game && !busy && !game.result && game.turn === game.side;
+const isMine = at => game.board[at] && isWhite(game.board[at]) === (game.side === "w");
+
+function draw() {
+  const flip = game.side === "b", board = $("board"), focused = document.activeElement?.dataset?.at;
+  board.replaceChildren();
+  for (let n = 0; n < 64; n++) {
+    const x = n % 8, y = Math.floor(n / 8);
+    const file = "abcdefgh"[flip ? 7 - x : x], rank = flip ? y + 1 : 8 - y, at = file + rank;
+    const piece = game.board[at], cell = document.createElement("button");
+    cell.dataset.at = at;
+    cell.className = "cell " + ((x + y) % 2 ? "dark" : "light");
+    cell.ariaLabel = at + (piece ? ` ${isWhite(piece) ? "white" : "black"} ${NAMES[piece.toLowerCase()]}` : "");
+    if (game.last && (game.last.slice(0, 2) === at || game.last.slice(2, 4) === at)) cell.classList.add("last");
+    if (game.check && piece === (game.turn === "w" ? "K" : "k")) cell.classList.add("check");
+    if (picked === at) cell.classList.add("picked");
+    if (picked && game.legal.some(m => m.startsWith(picked + at))) cell.classList.add("target", ...(piece ? ["taken"] : []));
+    if (piece) cell.append(drawPiece(piece));
+    if (y === 7) addLabel(cell, "file", file);
+    if (x === 0) addLabel(cell, "rank", rank);
+    if (piece && canMove() && isMine(at)) {
+      cell.classList.add("mine");
+      cell.draggable = true;
+      cell.ondragstart = event => {
+        event.dataTransfer.setData("text/plain", at);
+        event.dataTransfer.setDragImage(cell.querySelector(".piece"), cell.offsetWidth * .4, cell.offsetHeight * .4);
+        picked = at;
+        setTimeout(draw); // Redrawing during dragstart would cancel the drag
+      };
+    }
+    cell.onclick = () => choose(at);
+    cell.ondragover = event => event.preventDefault();
+    cell.ondrop = event => { event.preventDefault(); if (picked && picked !== at) choose(at); };
+    board.append(cell);
+  }
+  if (focused) board.querySelector(`[data-at=${focused}]`)?.focus({ focusVisible: false });
+
+  $("name").textContent = game.engine;
+  $("status").textContent = problem || game.result
+    || (game.turn !== game.side ? "Thinking…" : game.check ? "Check. Your move" : "Your move");
+  const moves = $("moves");
+  moves.replaceChildren();
+  game.sans.forEach((san, n) => {
+    if (n % 2 === 0) moves.append(Object.assign(document.createElement("i"), { textContent: n / 2 + 1 + "." }));
+    moves.append(Object.assign(document.createElement("span"), { textContent: san }));
+  });
+  moves.scrollTop = moves.scrollHeight;
+  $("info").textContent = describe(game.info);
+  for (const id of ["white", "black", "undo"]) $(id).disabled = busy;
+}
+
+function addLabel(cell, kind, text) {
+  cell.append(Object.assign(document.createElement("span"), { className: "label " + kind, textContent: text }));
+}
+
+/** What the engine said of its last search. Its scores are from its own side. */
+function describe(info) {
+  const found = info.match(/depth (\d+) score (cp|mate) (-?\d+) nodes (\d+)/);
+  if (!found) return "";
+  const [, depth, kind, score, nodes] = found, ours = game.side === "w" ? -score : +score; // From White's side
+  const value = kind === "cp" ? (ours > 0 ? "+" : "") + (ours / 100).toFixed(2)
+    : `${ours > 0 ? "White" : "Black"} mates in ${Math.abs(score)}`;
+  return `Evaluation ${value}${kind === "cp" ? " for White" : ""}. Looked ${depth} deep, at ${(+nodes).toLocaleString()} positions.`;
+}
+
+async function choose(at) {
+  if (!canMove()) return;
+  const moves = picked ? game.legal.filter(m => m.startsWith(picked + at)) : [];
+  if (!moves.length) {
+    picked = isMine(at) && picked !== at ? at : null;
+    return draw();
+  }
+  const move = moves.length === 1 ? moves[0] : await promote(moves);
+  picked = null;
+  if (move) await send("/move", { move }); else draw();
+}
+
+function promote(moves) {
+  return new Promise(done => {
+    const box = $("promote"), finish = move => { box.style.display = "none"; done(move); };
+    box.replaceChildren(...["q", "r", "b", "n"].map(kind => {
+      const button = document.createElement("button");
+      button.ariaLabel = NAMES[kind];
+      button.append(drawPiece(game.side === "w" ? kind.toUpperCase() : kind));
+      button.onclick = event => { event.stopPropagation(); finish(moves.find(m => m.endsWith(kind))); };
+      return button;
+    }));
+    box.onclick = () => finish(null);
+    box.style.display = "grid";
+    box.firstChild.focus();
+  });
+}
+
+async function send(path, body = {}) {
+  if (busy) return;
+  busy = true;
+  picked = null;
+  problem = "";
+  if (game) draw();
+  try {
+    await post(path, body);
+    if (game.turn !== game.side && !game.result) {
+      draw();
+      await post("/go", { level: $("level").value });
+    }
+  } catch (error) {
+    problem = error instanceof TypeError ? "Can't reach tools/play.py. Is it still running?" : error.message;
+  }
+  busy = false;
+  if (game) draw(); else $("status").textContent = problem;
+}
+
+async function post(path, body) {
+  const reply = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const answer = await reply.json();
+  if (!reply.ok) throw new Error(answer.error);
+  game = answer;
+}
+
+$("white").onclick = () => send("/new", { side: "white" });
+$("black").onclick = () => send("/new", { side: "black" });
+$("undo").onclick = () => send("/undo");
+send("/state");
+</script>
+</html>

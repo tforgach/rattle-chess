@@ -22,12 +22,14 @@ The engine plays only what `verified/referee` approves. That crate is proved to 
 | `spec/src/Rules.antt` | **The rules of chess**, as definitions in AnTT. The proofs are about these, so they are the part to read with care. |
 | `tools/check_spec.py` | Compares those rules with python-chess, and checks that it notices mistakes planted in them. |
 | `tools/compare.py` | Compares the engine with python-chess, and plays games. |
+| `tools/play.py` | A board in your browser, to play against the engine. |
 
 ## Running
 
 ```sh
 cargo test                    # move counts of the standard perft positions
-cargo build --release         # then add target/release/engine to a UCI chess app
+cargo build --release         # then add target/release/engine to a UCI chess app,
+python3 tools/play.py         # or play against it in your browser
 python tools/compare.py       # needs `pip install chess`
 ```
 
@@ -55,6 +57,7 @@ Then build the compiler once, with the command at the top of `docker/bootstrap.s
 ```sh
 docker/build.sh                                      # check every proof, and build the engine
 docker/run.sh                                        # run it: a chess app can use this as a UCI engine
+ENGINE=docker/run.sh python3 tools/play.py           # play against it in your browser
 ENGINE=docker/run.sh python tools/compare.py         # test that build
 docker/prove.sh build //chess/verified/...           # check every proof
 docker/cross.sh                                      # run the proved code beside the plain engine's
