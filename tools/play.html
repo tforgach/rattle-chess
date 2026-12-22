@@ -26,31 +26,60 @@
   .target::after { content: ""; position: absolute; width: 28%; height: 28%; border-radius: 50%; background: #0005; }
   .target.taken::after { width: 92%; height: 92%; background: none; border: calc(var(--cell) * .07) solid #0005; }
   .label { position: absolute; font: 600 11px system-ui; } .file { right: 4px; bottom: 3px; } .rank { left: 4px; top: 3px; }
+  #arrow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #promote { position: absolute; inset: 0; display: none; place-content: center; grid-auto-flow: column; gap: 8px; background: #0008; }
   #promote button { width: 76px; height: 76px; font-size: 52px; line-height: 1; background: #e9dfc7; }
-  aside { width: 270px; display: flex; flex-direction: column; gap: 14px; }
+  aside { width: 270px; display: flex; flex-direction: column; gap: 12px; }
   h1 { font-size: 19px; margin: 0; } #status { font-weight: 600; min-height: 1.5em; }
   #info { color: var(--dim); font-size: 13px; min-height: 3em; }
-  #moves { height: 260px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px;
+  #moves { height: 190px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px;
     display: grid; grid-template-columns: 2.4em 1fr 1fr; align-content: start; font-variant-numeric: tabular-nums; }
+  #moves button { border: 0; padding: 0 5px; text-align: left; cursor: pointer; border-radius: 4px; }
+  #moves .shown { background: light-dark(#ddd8c8, #444845); }
+  .blunder { color: light-dark(#c0271a, #ff7b6e); } .mistake { color: light-dark(#a85400, #f0a050); }
+  .inaccuracy { color: light-dark(#7a6400, #e0c850); } .best { color: light-dark(#2f7d32, #86c98a); }
+  #review { display: flex; flex-direction: column; gap: 8px; } #review[hidden] { display: none; }
+  #scores { display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 0 14px; text-align: right; font-variant-numeric: tabular-nums; }
+  #scores :nth-child(5n + 1) { text-align: left; } #scores b { font-size: 17px; }
+  #graph { width: 100%; height: 60px; border-radius: 6px; background: #3b3b3b; border: 1px solid var(--line); cursor: pointer; }
+  #note { min-height: 3em; font-size: 14px; }
   #moves i { color: var(--dim); font-style: normal; }
   .row { display: flex; gap: 8px; align-items: center; } .row label { flex: 1; }
   button, select { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit; }
   select { background: var(--page); } .row button { flex: 1; cursor: pointer; } button:disabled { opacity: .5; cursor: default; }
 </style>
-<div id="frame"><div id="board"></div><div id="promote"></div></div>
+<div id="frame"><div id="board"></div><svg id="arrow" viewBox="0 0 8 8"></svg><div id="promote"></div></div>
 <aside>
   <h1 id="name">Rattle Chess</h1>
   <div id="status" role="status">Starting…</div>
   <div id="moves"></div>
   <div id="info"></div>
-  <div class="row"><label for="level">Level</label>
+  <div id="review" hidden>
+    <div id="scores"></div>
+    <svg id="graph" preserveAspectRatio="none" role="img" aria-label="White's winning chances over the game"></svg>
+    <div id="note"></div>
+  </div>
+  <div class="row"><button id="undo">Take back</button><button id="start">Review game</button></div>
+  <div class="row"><label for="level">Elo (approx.)</label>
     <select id="level">
-      <option value="easy">Easy</option><option value="medium">Medium</option>
-      <option value="hard" selected>Hard, 1 second</option><option value="hardest">Hardest, 5 seconds</option>
+      <option>400</option>
+      <option>600</option>
+      <option>800</option>
+      <option>1000</option>
+      <option selected>1200</option>
+      <option>1400</option>
+      <option>1600</option>
+      <option>1800</option>
+      <option>2000</option>
+      <option>2200</option>
+      <option>2400</option>
+      <option value="full">Full strength</option>
     </select></div>
-  <div class="row"><button id="white">New as White</button><button id="black">New as Black</button></div>
-  <div class="row"><button id="undo">Take back</button></div>
+  <div class="row"><label for="side">Play as</label>
+    <select id="side">
+      <option value="white">White</option><option value="black">Black</option><option value="random">Random</option>
+    </select></div>
+  <div class="row"><button id="new">New Game</button></div>
 </aside>
 <script>
 const $ = id => document.getElementById(id);
@@ -58,6 +87,9 @@ const SHAPES = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
 const NAMES = { k: "king", q: "queen", r: "rook", b: "bishop", n: "knight", p: "pawn" };
 const isWhite = piece => piece === piece.toUpperCase();
 let game = null, picked = null, busy = false, problem = "";
+let view = null;       // The position being looked at, or null for the current one
+let reviewing = false;
+const MARKS = { blunder: "??", mistake: "?", inaccuracy: "?!" };
 
 function drawPiece(piece) {
   const span = document.createElement("span");
@@ -66,21 +98,23 @@ function drawPiece(piece) {
   return span;
 }
 
-const canMove = () => game && !busy && !game.result && game.turn === game.side;
-const isMine = at => game.board[at] && isWhite(game.board[at]) === (game.side === "w");
+const canMove = () => game && !busy && view === null && !game.result && game.turn === game.side;
+const isMine = at => game.boards.at(-1)[at] && isWhite(game.boards.at(-1)[at]) === (game.side === "w");
 
 function draw() {
   const flip = game.side === "b", board = $("board"), focused = document.activeElement?.dataset?.at;
+  const shown = view ?? game.moves.length, pieces = game.boards[shown], last = game.moves[shown - 1];
+  const king = shown % 2 ? "k" : "K"; // Of the side to move
   board.replaceChildren();
   for (let n = 0; n < 64; n++) {
     const x = n % 8, y = Math.floor(n / 8);
     const file = "abcdefgh"[flip ? 7 - x : x], rank = flip ? y + 1 : 8 - y, at = file + rank;
-    const piece = game.board[at], cell = document.createElement("button");
+    const piece = pieces[at], cell = document.createElement("button");
     cell.dataset.at = at;
     cell.className = "cell " + ((x + y) % 2 ? "dark" : "light");
     cell.ariaLabel = at + (piece ? ` ${isWhite(piece) ? "white" : "black"} ${NAMES[piece.toLowerCase()]}` : "");
-    if (game.last && (game.last.slice(0, 2) === at || game.last.slice(2, 4) === at)) cell.classList.add("last");
-    if (game.check && piece === (game.turn === "w" ? "K" : "k")) cell.classList.add("check");
+    if (last && (last.slice(0, 2) === at || last.slice(2, 4) === at)) cell.classList.add("last");
+    if (game.checks[shown] && piece === king) cell.classList.add("check");
     if (picked === at) cell.classList.add("picked");
     if (picked && game.legal.some(m => m.startsWith(picked + at))) cell.classList.add("target", ...(piece ? ["taken"] : []));
     if (piece) cell.append(drawPiece(piece));
@@ -104,17 +138,100 @@ function draw() {
   if (focused) board.querySelector(`[data-at=${focused}]`)?.focus({ focusVisible: false });
 
   $("name").textContent = game.engine;
-  $("status").textContent = problem || game.result
-    || (game.turn !== game.side ? "Thinking…" : game.check ? "Check. Your move" : "Your move");
-  const moves = $("moves");
+  $("status").textContent = problem || (reviewing && `Reviewing… ${game.review.done} of ${game.review.total}`)
+    || (view !== null && "Looking back. Click the last move to return") || game.result
+    || (game.turn !== game.side ? "Thinking…" : game.checks.at(-1) ? "Check. Your move" : "Your move");
+  const moves = $("moves"), review = game.review;
   moves.replaceChildren();
   game.sans.forEach((san, n) => {
-    if (n % 2 === 0) moves.append(Object.assign(document.createElement("i"), { textContent: n / 2 + 1 + "." }));
-    moves.append(Object.assign(document.createElement("span"), { textContent: san }));
+    if (n % 2 === 0) moves.append(make("i", n / 2 + 1 + "."));
+    const label = review.finished ? review.moves[n].label : null;
+    const button = make("button", san + (MARKS[label] ?? ""), label ?? "");
+    if (n + 1 === shown) button.classList.add("shown");
+    button.onclick = () => look(n + 1);
+    moves.append(button);
   });
-  moves.scrollTop = moves.scrollHeight;
-  $("info").textContent = describe(game.info);
-  for (const id of ["white", "black", "undo"]) $(id).disabled = busy;
+  const current = moves.querySelector(".shown");
+  moves.scrollTop = current ? current.offsetTop - moves.offsetTop - moves.clientHeight / 2 : 0;
+  drawReview(shown, flip);
+  $("info").textContent = review.finished ? "" : describe(game.info);
+  $("info").hidden = review.finished;
+  $("new").disabled = busy;
+  $("undo").disabled = busy || !game.moves.length;
+  $("start").textContent = reviewing ? "Stop review" : "Review game";
+  $("start").disabled = !reviewing && (busy || !game.moves.length || review.finished);
+}
+
+function make(tag, text, name = "") {
+  return Object.assign(document.createElement(tag), { textContent: text, className: name });
+}
+
+/** Shows the position after this many moves. */
+function look(n) {
+  picked = null;
+  view = n >= game.moves.length ? null : Math.max(0, n);
+  draw();
+}
+
+function drawReview(shown, flip) {
+  const review = game.review;
+  $("review").hidden = !review.finished;
+  $("arrow").replaceChildren();
+  if (!review.finished) return;
+
+  const count = (turn, label) => review.moves.filter((m, n) => (n % 2 ? "b" : "w") === turn && m.label === label).length;
+  $("scores").replaceChildren(...["", "Accuracy", "?!", "?", "??"].map(text => make("span", text)));
+  for (const turn of [game.side, game.side === "w" ? "b" : "w"]) {
+    const accuracy = review.accuracy[turn];
+    $("scores").append(make("span", turn === game.side ? "You" : "Engine"), make("b", accuracy === null ? "–" : accuracy.toFixed(1) + "%"),
+      ...["inaccuracy", "mistake", "blunder"].map(label => make("span", count(turn, label), label)));
+  }
+
+  const end = review.chances.length - 1;
+  $("graph").setAttribute("viewBox", `0 0 ${end} 100`);
+  $("graph").innerHTML = `<path fill="#f1efe8" d="M0 100 ${review.chances.map((c, n) => `L${n} ${100 - c}`).join(" ")} L${end} 100Z"/>
+    <path d="M0 50H${end}" stroke="#888" vector-effect="non-scaling-stroke"/>
+    <path d="M${shown} 0V100" stroke="#e08a1e" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+
+  const note = $("note");
+  if (!shown) return note.replaceChildren("The start. Use the arrow keys to step through the game.");
+  const move = review.moves[shown - 1], number = Math.ceil(shown / 2) + (shown % 2 ? ". " : "… ");
+  note.replaceChildren(make("b", number + game.sans[shown - 1]), ` (${review.texts[shown]}) `);
+  if (move.label === "best") return note.append(make("span", "The engine's choice too.", "best"));
+  if (move.label) note.append(make("span", `${move.label === "inaccuracy" ? "An" : "A"} ${move.label}. `, move.label));
+  note.append(`The engine prefers ${move.san}.`);
+  drawArrow(move.best, flip);
+}
+
+/** The move that the engine prefers to the one just played */
+function drawArrow(move, flip) {
+  const spot = at => {
+    const x = at.charCodeAt(0) - 97, y = 8 - at[1];
+    return flip ? [7.5 - x, 7.5 - y] : [x + .5, y + .5];
+  };
+  const [x1, y1] = spot(move.slice(0, 2)), [x2, y2] = spot(move.slice(2, 4));
+  const length = Math.hypot(x2 - x1, y2 - y1), turn = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+  $("arrow").innerHTML = `<path transform="translate(${x1} ${y1}) rotate(${turn})" fill="#2f80edcc"
+    d="M0 -.09H${length - .35}V-.26L${length} 0L${length - .35} .26V.09H0Z"/>`;
+}
+
+async function runReview() {
+  if (reviewing) return void (reviewing = false); // The loop below then stops.
+  if (busy) return;
+  busy = reviewing = true;
+  picked = null;
+  problem = "";
+  draw();
+  try {
+    while (reviewing && !game.review.finished) {
+      await post("/review", {});
+      draw();
+    }
+  } catch (error) {
+    problem = explain(error);
+  }
+  busy = reviewing = false;
+  draw();
 }
 
 function addLabel(cell, kind, text) {
@@ -162,31 +279,53 @@ function promote(moves) {
 async function send(path, body = {}) {
   if (busy) return;
   busy = true;
-  picked = null;
+  picked = view = null;
   problem = "";
   if (game) draw();
   try {
     await post(path, body);
     if (game.turn !== game.side && !game.result) {
       draw();
-      await post("/go", { level: $("level").value });
+      // An instant answer is unnerving, so it takes up to 3 seconds, with its thinking.
+      const pause = new Promise(done => setTimeout(done, Math.random() * 3000));
+      const answer = await ask("/go", { level: $("level").value });
+      await pause;
+      game = answer;
     }
   } catch (error) {
-    problem = error instanceof TypeError ? "Can't reach tools/play.py. Is it still running?" : error.message;
+    problem = explain(error);
   }
   busy = false;
   if (game) draw(); else $("status").textContent = problem;
 }
 
+function explain(error) {
+  return error instanceof TypeError ? "Can't reach tools/play.py. Is it still running?" : error.message;
+}
+
 async function post(path, body) {
+  game = await ask(path, body);
+}
+
+async function ask(path, body) {
   const reply = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const answer = await reply.json();
   if (!reply.ok) throw new Error(answer.error);
-  game = answer;
+  return answer;
 }
 
-$("white").onclick = () => send("/new", { side: "white" });
-$("black").onclick = () => send("/new", { side: "black" });
+$("new").onclick = () => send("/new", { side: $("side").value });
+$("start").onclick = runReview;
+$("graph").onclick = event => {
+  const box = $("graph").getBoundingClientRect();
+  look(Math.round((event.clientX - box.left) / box.width * game.moves.length));
+};
+document.onkeydown = event => {
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+  if (!step || !game || event.target.tagName === "SELECT") return;
+  event.preventDefault();
+  look((view ?? game.moves.length) + step);
+};
 $("undo").onclick = () => send("/undo");
 send("/state");
 </script>

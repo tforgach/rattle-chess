@@ -22,7 +22,7 @@ The engine plays only what `verified/referee` approves. That crate is proved to 
 | `spec/src/Rules.antt` | **The rules of chess**, as definitions in AnTT. The proofs are about these, so they are the part to read with care. |
 | `tools/check_spec.py` | Compares those rules with python-chess, and checks that it notices mistakes planted in them. |
 | `tools/compare.py` | Compares the engine with python-chess, and plays games. |
-| `tools/play.py` | A board in your browser, to play against the engine. |
+| `tools/play.py` | A board in your browser, to play against the engine at levels from about 400 to 2400 Elo, and review your games. |
 
 ## Running
 

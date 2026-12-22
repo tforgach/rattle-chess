@@ -8,11 +8,17 @@ This needs nothing but Python. To play the proved build instead, start Docker an
 
 The engine decides which moves are legal. This only shows them, and works out
 what the engine doesn't say: check, how the game ended, and how to write a move.
+
+A review asks the engine about every position of the game, so it is only as good
+a judge as the engine is. It counts accuracy for each move as Lichess does:
+https://lichess.org/page/accuracy
 """
 
 import json
+import math
 import os
 import pathlib
+import random
 import subprocess
 import sys
 import threading
@@ -22,7 +28,24 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ENGINE = os.environ.get("ENGINE", "target/release/engine")
 PORT = int(os.environ.get("PORT", "8064"))
-LEVELS = {"easy": "depth 1", "medium": "depth 4", "hard": "movetime 1000", "hardest": "movetime 5000"}
+# How to play at about each Elo rating. The weaker levels look one move ahead and
+# misjudge each move by a random amount, this many hundredths of a pawn on average
+# (as a standard deviation). The others search this many positions. The ratings from
+# 1000 up were measured in games against Stockfish 19 at its UCI_Elo levels, and
+# are good to about 100 points. Those below are extrapolated.
+NOISE = {"400": 700, "600": 340, "800": 200, "1000": 120, "1200": 48, "1400": 10}
+LIMITS = {
+    "1600": "nodes 5500",
+    "1800": "nodes 17000",
+    "2000": "nodes 55000",
+    "2200": "nodes 130000",
+    "2400": "nodes 350000",
+    "full": "movetime 5000",
+}
+REVIEW = "movetime 500"  # For each position
+MOST = 1000  # Scores in a review stop at ten pawns, and a mate counts as that.
+# How many percentage points of winning chances a move has to lose to be called this
+LABELS = [(15, "blunder"), (10, "mistake"), (5, "inaccuracy")]
 
 KNIGHT = [(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)]
 STRAIGHT = [(0, 1), (1, 0), (0, -1), (-1, 0)]
@@ -113,6 +136,23 @@ def is_dead(fen):
     return all(kind == "b" for _, kind in rest) and len(shades) == 1
 
 
+def chances(score):
+    """White's winning chances, from 0 to 100, for a score in hundredths of a pawn."""
+    return 100 / (1 + math.exp(-0.00368208 * score))
+
+
+def move_accuracy(lost):
+    return min(100, max(0, 103.1668 * math.exp(-0.04354 * lost) - 3.1669))
+
+
+def game_accuracy(moves):
+    """Halfway between the mean and the harmonic mean, which a few bad moves pull down."""
+    if not moves:
+        return None
+    harmonic = len(moves) / sum(1 / max(one, 1) for one in moves)
+    return round((sum(moves) / len(moves) + harmonic) / 2, 1)
+
+
 class Engine:
     def __init__(self):
         self.process = subprocess.Popen(
@@ -143,6 +183,21 @@ class Engine:
         info = [line for line in lines if line.startswith("info depth")]
         return lines[-1].split()[1], info[-1] if info else ""
 
+    def choose_at(self, level, moves, legal):
+        """Its move at a level, and what it said about its search, if that means anything."""
+        if level in LIMITS:
+            return self.choose(moves, LIMITS[level])
+        return max(legal, key=lambda move: self.judge(moves + [move]) + random.gauss(0, NOISE[level])), ""
+
+    def judge(self, moves):
+        """How good the position after these moves is for whoever made the last one."""
+        _, info = self.choose(moves, "depth 1")
+        if not info:  # The game is over.
+            return 3000 if in_check(self.look(moves)[0]) else 0
+        words = info.split()
+        kind, value = words[words.index("score") + 1 :][:2]
+        return -int(value) if kind == "cp" else 2000 if int(value) < 0 else -2000
+
     @staticmethod
     def position(moves):
         return "position startpos" + (" moves " + " ".join(moves) if moves else "")
@@ -155,9 +210,12 @@ class Game:
 
     def new(self, side):
         self.engine.ask("ucinewgame\nisready", "readyok")
+        if side == "random":
+            side = random.choice(["white", "black"])
         self.side = "b" if side == "black" else "w"
         self.moves, self.sans, self.info = [], [], ""
         self.seen = [self.engine.look([])]  # Each position so far, and its legal moves.
+        self.scores = []  # What a review has found so far, for each position from the first
 
     def turn(self):
         return self.seen[-1][0].split()[1]
@@ -179,7 +237,7 @@ class Game:
     def engine_moves(self, level):
         if self.turn() == self.side or self.result():
             raise ValueError("it isn't the engine's turn")
-        move, info = self.engine.choose(self.moves, LEVELS[level])
+        move, info = self.engine.choose_at(level, self.moves, self.seen[-1][1])
         self.play(move)
         self.info = info
 
@@ -188,7 +246,53 @@ class Game:
         mine = [n for n in range(len(self.moves)) if self.seen[n][0].split()[1] == self.side]
         if mine:
             del self.moves[mine[-1] :], self.sans[mine[-1] :], self.seen[mine[-1] + 1 :]
+            del self.scores[mine[-1] + 1 :]
             self.info = ""
+
+    def review_next(self):
+        """Scores the next position that has no score yet, from White's side."""
+        at = len(self.scores)
+        if at == len(self.seen):
+            return
+        fen, legal = self.seen[at]
+        sign = 1 if fen.split()[1] == "w" else -1
+        if at == len(self.moves) and self.result():
+            mated = not legal and in_check(fen)
+            self.scores.append({"score": -sign * MOST if mated else 0, "text": "#" if mated else "0.00", "best": None})
+            return
+        best, info = self.engine.choose(self.moves[:at], REVIEW)
+        words = info.split()
+        kind, value = words[words.index("score") + 1 :][:2]
+        value = int(value) * sign
+        if kind == "mate":
+            score, text = MOST if value > 0 else -MOST, f"#{value}"
+        else:
+            score, text = max(-MOST, min(MOST, value)), f"{value / 100:+.2f}"
+        san = write_san(fen, legal, best, *self.engine.look(self.moves[:at] + [best]))
+        self.scores.append({"score": score, "text": text, "best": best, "san": san})
+
+    def review(self):
+        """What the scores say about each move, once every position has one."""
+        report = {"done": len(self.scores), "total": len(self.seen), "finished": False}
+        if not self.moves or report["done"] < report["total"]:
+            return report
+        moves, accuracy = [], {"w": [], "b": []}
+        for at, move in enumerate(self.moves):
+            before, after = self.scores[at], self.scores[at + 1]
+            turn = self.seen[at][0].split()[1]
+            lost = (chances(before["score"]) - chances(after["score"])) * (1 if turn == "w" else -1)
+            if move == before["best"]:
+                lost = 0  # Any difference is only from looking deeper.
+            label = next((name for least, name in LABELS if lost >= least), None)
+            accuracy[turn].append(move_accuracy(lost))
+            moves.append({"label": "best" if move == before["best"] else label, "best": before["best"], "san": before["san"]})
+        return report | {
+            "finished": True,
+            "moves": moves,
+            "texts": [score["text"] for score in self.scores],
+            "chances": [round(chances(score["score"]), 1) for score in self.scores],
+            "accuracy": {turn: game_accuracy(of) for turn, of in accuracy.items()},
+        }
 
     def result(self):
         fen, legal = self.seen[-1]
@@ -206,19 +310,20 @@ class Game:
         return None
 
     def state(self):
-        fen, legal = self.seen[-1]
+        legal = self.seen[-1][1]
         result = self.result()
         return {
             "engine": self.engine.name,
             "side": self.side,
             "turn": self.turn(),
-            "board": read_board(fen),
+            "boards": [read_board(seen[0]) for seen in self.seen],
+            "checks": [in_check(seen[0]) for seen in self.seen],
             "legal": [] if result else legal,
-            "check": in_check(fen),
             "result": result,
-            "last": self.moves[-1] if self.moves else None,
+            "moves": self.moves,
             "sans": self.sans,
             "info": self.info,
+            "review": self.review(),
         }
 
 
@@ -230,6 +335,7 @@ def make_handler(game):
         "/move": lambda body: game.person_moves(body["move"]),
         "/go": lambda body: game.engine_moves(body["level"]),
         "/undo": lambda body: game.undo(),
+        "/review": lambda body: game.review_next(),
     }
 
     class Handler(BaseHTTPRequestHandler):
