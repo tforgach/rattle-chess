@@ -12,6 +12,10 @@ what the engine doesn't say: check, how the game ended, and how to write a move.
 A review asks the engine about every position of the game, so it is only as good
 a judge as the engine is. It counts accuracy for each move as Lichess does:
 https://lichess.org/page/accuracy
+
+To practise an opening, both sides play its moves from tools/openings.json. Any other
+move of yours is put back, so you can try again. After the line ends, the game goes on
+as usual. tools/coach.py adds a coach, if you turn it on.
 """
 
 import json
@@ -25,8 +29,11 @@ import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from coach import Coach, CoachError
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ENGINE = os.environ.get("ENGINE", "target/release/engine")
+OPENINGS = json.loads(pathlib.Path(__file__).with_name("openings.json").read_text("utf-8"))
 PORT = int(os.environ.get("PORT", "8064"))
 # How to play at about each Elo rating. The weaker levels look one move ahead and
 # misjudge each move by a random amount, this many hundredths of a pawn on average
@@ -91,8 +98,8 @@ def in_check(fen):
     )
 
 
-def write_san(fen, legal, move, after, legal_after):
-    """The move as people write it, such as Nbd7 or exd8=Q#."""
+def name_move(fen, legal, move):
+    """The move as people write it, such as Nbd7 or exd8=Q, but without + or #."""
     board = read_board(fen)
     start, end, promotion = move[:2], move[2:4], move[4:]
     kind = board[start].upper()
@@ -112,6 +119,11 @@ def write_san(fen, legal, move, after, legal_after):
             else:
                 which = start
         text = kind + which + ("x" if end in board else "") + end
+    return text
+
+
+def write_san(fen, legal, move, after, legal_after):
+    text = name_move(fen, legal, move)
     if in_check(after):
         text += "+" if legal_after else "#"
     return text
@@ -206,16 +218,92 @@ class Engine:
 class Game:
     def __init__(self, engine):
         self.engine = engine
+        self.practised = set()  # The openings' lines played to the end since the start
         self.new("white")
 
-    def new(self, side):
+    def new(self, side, opening="", line=""):
         self.engine.ask("ucinewgame\nisready", "readyok")
         if side == "random":
             side = random.choice(["white", "black"])
         self.side = "b" if side == "black" else "w"
         self.moves, self.sans, self.info = [], [], ""
         self.seen = [self.engine.look([])]  # Each position so far, and its legal moves.
-        self.scores = []  # What a review has found so far, for each position from the first
+        self.scores = {}  # What the engine thinks of each position that it was asked about
+        self.reviewing = False
+        self.hint = None
+        self.opening = next(one for one in OPENINGS if one["name"] == opening) if opening else None
+        self.line = line
+        self.read_book(line)
+        self.wrong, self.tries, self.misses = None, 0, 0  # Moves that weren't in the book
+
+    def again(self):
+        """Starts the same line of the opening over."""
+        if not self.opening:
+            raise ValueError("no opening is being practised")
+        aim = self.lesson()["finished"] or self.aim
+        self.new("black" if self.side == "b" else "white", self.opening["name"], self.line)
+        self.aim = aim
+
+    def read_book(self, only):
+        """For each position in the opening's lines, or in only one of them, the lines that go
+        on with each move. It goes by position, so another order of moves is fine too."""
+        self.book, self.ends = {}, {}
+        lines = {name: line for name, line in (self.opening["lines"] if self.opening else {}).items() if only in ("", name)}
+        for name, line in lines.items():
+            moves, seen = [], self.seen[0]
+            for san in line.split():
+                move = next(m for m in seen[1] if name_move(*seen, m) == san.rstrip("+#"))
+                self.book.setdefault(repetition_key(*seen), {}).setdefault(move, []).append(name)
+                moves.append(move)
+                seen = self.engine.look(moves)
+            self.book.setdefault(repetition_key(*seen), {})
+            self.ends[repetition_key(*seen)] = name
+        # The opponent heads for a line that you haven't practised yet, if there is one.
+        fresh = [name for name in lines if (self.opening["name"], name) not in self.practised]
+        self.aim = random.choice(fresh or list(lines)) if lines else None
+
+    def book_moves(self, at):
+        """The book's moves after this many moves: none at the end of a line, and None outside the book."""
+        return self.book.get(repetition_key(*self.seen[at]))
+
+    def lesson(self):
+        """How the practice of an opening is going, with the moves to play next"""
+        if not self.opening:
+            return None
+        at = max(n for n in range(len(self.seen)) if self.book_moves(n) is not None)
+        moves, name = self.book_moves(at), self.opening["name"]
+        return {
+            "name": name,
+            "idea": self.opening["idea"],
+            "state": "finished" if not moves else "book" if at == len(self.moves) else "left",
+            "next": [{"move": move, "san": self.name_moves(at, [move]), "why": self.explain(at, move), "lines": lines}
+                     for move, lines in moves.items()],
+            "wrong": self.wrong,
+            "tries": self.tries,
+            "misses": self.misses,
+            "finished": self.ends.get(repetition_key(*self.seen[at])),
+            "practised": sum(one == name for one, _ in self.practised),
+            "total": len(self.opening["lines"]),
+        }
+
+    def explain(self, at, move):
+        """Why the opening's own side plays this move. It doesn't name the move, so it can be a clue."""
+        notes, san = self.opening["notes"], self.engine_san(at, move)
+        number = f"{at // 2 + 1}{'...' if at % 2 else '.'} {san}"
+        ours = (at % 2 == 0) == (self.opening["side"] == "white")
+        return (notes.get(number) or notes.get(san, "")) if ours else ""
+
+    def engine_san(self, at, move):
+        return write_san(*self.seen[at], move, *self.engine.look(self.moves[:at] + [move]))
+
+    def name_moves(self, at, moves):
+        return ", ".join(name_move(*self.seen[at], move) for move in moves)
+
+    def board(self, at):
+        return read_board(self.seen[at][0])
+
+    def checked(self, at):
+        return in_check(self.seen[at][0])
 
     def turn(self):
         return self.seen[-1][0].split()[1]
@@ -225,19 +313,36 @@ class Game:
         if move not in legal or self.result():
             raise ValueError(f"{move} can't be played")
         after, legal_after = self.engine.look(self.moves + [move])
+        self.reviewing, self.hint = False, None
+        self.wrong, self.tries = None, 0
         self.moves.append(move)
         self.seen.append((after, legal_after))
         self.sans.append(write_san(fen, legal, move, after, legal_after))
+        end = self.ends.get(repetition_key(after, legal_after))
+        if end:
+            self.practised.add((self.opening["name"], end))
 
     def person_moves(self, move):
         if self.turn() != self.side:
             raise ValueError("it isn't your turn")
+        fen, legal = self.seen[-1]
+        book = self.book_moves(-1)
+        if book and move in legal and move not in book:
+            self.wrong, self.hint = name_move(fen, legal, move), None
+            self.tries += 1
+            self.misses += 1
+            return
         self.play(move)
 
     def engine_moves(self, level):
         if self.turn() == self.side or self.result():
             raise ValueError("it isn't the engine's turn")
-        move, info = self.engine.choose_at(level, self.moves, self.seen[-1][1])
+        book = self.book_moves(-1)
+        if book:
+            aimed = [move for move, names in book.items() if self.aim in names]
+            move, info = random.choice(aimed or list(book)), ""
+        else:
+            move, info = self.engine.choose_at(level, self.moves, self.seen[-1][1])
         self.play(move)
         self.info = info
 
@@ -246,20 +351,28 @@ class Game:
         mine = [n for n in range(len(self.moves)) if self.seen[n][0].split()[1] == self.side]
         if mine:
             del self.moves[mine[-1] :], self.sans[mine[-1] :], self.seen[mine[-1] + 1 :]
-            del self.scores[mine[-1] + 1 :]
-            self.info = ""
+            self.scores = {at: score for at, score in self.scores.items() if at <= mine[-1]}
+            self.info, self.hint = "", None
+            self.wrong, self.tries = None, 0
 
-    def review_next(self):
-        """Scores the next position that has no score yet, from White's side."""
-        at = len(self.scores)
-        if at == len(self.seen):
-            return
+    def find_hint(self):
+        """A book move if there is one, or else the engine's choice"""
+        if self.turn() != self.side or self.result():
+            raise ValueError("it isn't your turn")
+        self.hint = next(iter(self.book_moves(-1) or {}), None) or self.score(len(self.moves))["best"]
+
+    def score(self, at):
+        """What the engine thinks after this many moves, from White's side"""
+        if at not in self.scores:
+            self.scores[at] = self.find_score(at)
+        return self.scores[at]
+
+    def find_score(self, at):
         fen, legal = self.seen[at]
         sign = 1 if fen.split()[1] == "w" else -1
         if at == len(self.moves) and self.result():
             mated = not legal and in_check(fen)
-            self.scores.append({"score": -sign * MOST if mated else 0, "text": "#" if mated else "0.00", "best": None})
-            return
+            return {"score": -sign * MOST if mated else 0, "text": "#" if mated else "0.00", "best": None, "line": []}
         best, info = self.engine.choose(self.moves[:at], REVIEW)
         words = info.split()
         kind, value = words[words.index("score") + 1 :][:2]
@@ -268,29 +381,49 @@ class Game:
             score, text = MOST if value > 0 else -MOST, f"#{value}"
         else:
             score, text = max(-MOST, min(MOST, value)), f"{value / 100:+.2f}"
-        san = write_san(fen, legal, best, *self.engine.look(self.moves[:at] + [best]))
-        self.scores.append({"score": score, "text": text, "best": best, "san": san})
+        line, moves, seen = [], self.moves[:at], self.seen[at]
+        expected = words[words.index("pv") + 1 :]
+        for move in (expected if expected[:1] == [best] else [best])[:6]:
+            moves = moves + [move]
+            after = self.engine.look(moves)
+            line.append(write_san(*seen, move, *after))
+            seen = after
+        return {"score": score, "text": text, "best": best, "san": line[0], "line": line}
+
+    def judge(self, at):
+        """How many percentage points of winning chances a move lost, and what to call it"""
+        before, after = self.score(at), self.score(at + 1)
+        if self.moves[at] == before["best"]:
+            return 0, "best"  # Any difference is only from looking deeper.
+        lost = (chances(before["score"]) - chances(after["score"])) * (1 if at % 2 == 0 else -1)
+        return lost, next((name for least, name in LABELS if lost >= least), None)
+
+    def verdict(self, at):
+        return self.judge(at)[1]
+
+    def review_next(self):
+        """Scores the next position that has no score yet."""
+        self.reviewing = True
+        at = next((n for n in range(len(self.seen)) if n not in self.scores), None)
+        if at is not None:
+            self.score(at)
 
     def review(self):
         """What the scores say about each move, once every position has one."""
         report = {"done": len(self.scores), "total": len(self.seen), "finished": False}
-        if not self.moves or report["done"] < report["total"]:
+        if not self.reviewing or not self.moves or report["done"] < report["total"]:
             return report
         moves, accuracy = [], {"w": [], "b": []}
-        for at, move in enumerate(self.moves):
-            before, after = self.scores[at], self.scores[at + 1]
-            turn = self.seen[at][0].split()[1]
-            lost = (chances(before["score"]) - chances(after["score"])) * (1 if turn == "w" else -1)
-            if move == before["best"]:
-                lost = 0  # Any difference is only from looking deeper.
-            label = next((name for least, name in LABELS if lost >= least), None)
-            accuracy[turn].append(move_accuracy(lost))
-            moves.append({"label": "best" if move == before["best"] else label, "best": before["best"], "san": before["san"]})
+        for at in range(len(self.moves)):
+            lost, label = self.judge(at)
+            accuracy["w" if at % 2 == 0 else "b"].append(move_accuracy(lost))
+            moves.append({"label": label, "best": self.scores[at]["best"], "san": self.scores[at]["san"]})
+        scores = [self.scores[at] for at in range(len(self.seen))]
         return report | {
             "finished": True,
             "moves": moves,
-            "texts": [score["text"] for score in self.scores],
-            "chances": [round(chances(score["score"]), 1) for score in self.scores],
+            "texts": [score["text"] for score in scores],
+            "chances": [round(chances(score["score"]), 1) for score in scores],
             "accuracy": {turn: game_accuracy(of) for turn, of in accuracy.items()},
         }
 
@@ -324,17 +457,31 @@ class Game:
             "sans": self.sans,
             "info": self.info,
             "review": self.review(),
+            "lesson": self.lesson(),
+            "hint": self.hint,
         }
 
 
 def make_handler(game):
     lock = threading.Lock()
+    coach = Coach()
+
+    def new(body):
+        game.new(body["side"], body.get("opening", ""), body.get("line", ""))
+        coach.forget()
+
+    def again(body):
+        game.again()
+        coach.forget()
+
     actions = {
         "/state": lambda body: None,
-        "/new": lambda body: game.new(body["side"]),
+        "/new": new,
+        "/again": again,
         "/move": lambda body: game.person_moves(body["move"]),
         "/go": lambda body: game.engine_moves(body["level"]),
         "/undo": lambda body: game.undo(),
+        "/hint": lambda body: game.find_hint(),
         "/review": lambda body: game.review_next(),
     }
 
@@ -348,6 +495,8 @@ def make_handler(game):
             self.wfile.write(data)
 
         def do_GET(self):
+            if self.path == "/openings":
+                return self.reply(200, "application/json", json.dumps(OPENINGS).encode())
             if self.path != "/":
                 return self.reply(404, "text/plain", b"Not found")
             page = pathlib.Path(__file__).with_name("play.html").read_bytes()
@@ -360,14 +509,40 @@ def make_handler(game):
                 if self.headers.get("Content-Type") != "application/json":
                     raise ValueError("expected JSON")
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                if self.path == "/coach":
+                    with lock:
+                        prompt = coach.prepare(game, body)
+                    if not prompt:
+                        return self.reply(204, "text/plain", b"")
+                    return self.stream(coach.answer(*prompt))
                 with lock:
                     actions[self.path](body)
                     answer = game.state()
-            except (ValueError, KeyError, TypeError) as error:
+            except CoachError as error:
+                code, answer = 500, {"error": str(error)}
+            except (ValueError, KeyError, TypeError, StopIteration) as error:
                 code, answer = 400, {"error": str(error)}
             except OSError as error:
                 code, answer = 500, {"error": f"{error}. Start tools/play.py again."}
             self.reply(code, "application/json", json.dumps(answer).encode())
+
+        def stream(self, pieces):
+            """Sends an answer as it comes. If it fails at the start, the caller hears of it."""
+            first = next(pieces, "")
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(first.encode())
+                for piece in pieces:
+                    self.wfile.write(piece.encode())
+            except CoachError as error:
+                self.wfile.write(f"\n\n{error}".encode())
+            except OSError:
+                pass  # The page stopped listening.
+            finally:
+                pieces.close()
 
         def log_message(self, *_):
             pass

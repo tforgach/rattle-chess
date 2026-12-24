@@ -1,0 +1,395 @@
+[
+  {
+    "name": "Italian Game",
+    "side": "white",
+    "idea": "Develop quickly, aim the bishop at f7, and build a centre with c3 and d4.",
+    "lines": {
+      "Giuoco Piano": "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O Re1 a6 Bb3 Ba7",
+      "Two Knights, quiet": "e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Be7 O-O O-O Re1 d6",
+      "Two Knights, 4. Ng5": "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5+ c6 dxc6 bxc6 Be2 h6 Nf3 e4"
+    },
+    "notes": {
+      "e4": "Take space in the centre and free your bishop and queen.",
+      "Nf3": "Develop a knight and attack the pawn on e5.",
+      "Bc4": "Aim the bishop at f7, which only Black's king guards.",
+      "c3": "Prepare to push the d-pawn and build a broad centre.",
+      "d3": "Hold e4 firmly and open the way for the other bishop.",
+      "O-O": "Tuck the king away and bring the rook towards the centre.",
+      "Re1": "Back up e4 with the rook.",
+      "Bb3": "Step back before Black can chase the bishop, keeping it on its diagonal.",
+      "Ng5": "Attack f7 a second time, with knight and bishop together.",
+      "exd5": "Take the pawn that blocks your bishop.",
+      "Bb5+": "Give check, so the bishop escapes the knight with no loss of time.",
+      "dxc6": "Take another pawn before Black settles.",
+      "Be2": "Bring the attacked bishop back to safety, near your king.",
+      "9. Nf3": "Retreat the attacked knight to its best square. You are still a pawn up."
+    }
+  },
+  {
+    "name": "Ruy Lopez",
+    "side": "white",
+    "idea": "Press on the knight that defends e5, castle early, and prepare d4.",
+    "lines": {
+      "Closed": "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3",
+      "Berlin Defence": "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6 Bxc6 dxc6 dxe5 Nf5 Qxd8+ Kxd8",
+      "Exchange": "e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6 O-O f6 d4 exd4 Nxd4"
+    },
+    "notes": {
+      "e4": "Take space in the centre and free your bishop and queen.",
+      "Nf3": "Develop a knight and attack the pawn on e5.",
+      "Bb5": "Put pressure on the knight that defends e5.",
+      "Ba4": "Keep the bishop, and keep looking at that knight.",
+      "O-O": "King to safety first. The e-pawn can be won back if Black takes it.",
+      "Re1": "Now defend e4 properly.",
+      "Bb3": "Leave the attacked square for the diagonal towards f7.",
+      "c3": "Prepare d4, and give the bishop a retreat on c2.",
+      "h3": "Stop a pin on your knight before you push in the centre.",
+      "d4": "Open the centre while Black's king is still there.",
+      "Bxc6": "Trade the bishop for the knight and double Black's pawns.",
+      "dxe5": "Win the pawn back and kick open the d-file.",
+      "Qxd8+": "Trade queens, so that Black's king loses the right to castle.",
+      "Nxd4": "Recapture with a well-placed knight."
+    }
+  },
+  {
+    "name": "Scotch Game",
+    "side": "white",
+    "idea": "Open the centre at once with d4 for free, active pieces.",
+    "lines": {
+      "Classical": "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Be3 Qf6 c3 Nge7 Bc4",
+      "Mieses": "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6 e5 Qe7 Qe2 Nd5 c4"
+    },
+    "notes": {
+      "e4": "Take space in the centre and free your bishop and queen.",
+      "Nf3": "Develop a knight and attack the pawn on e5.",
+      "d4": "Strike at the centre straight away.",
+      "Nxd4": "Recapture and plant a knight in the centre.",
+      "Be3": "Defend the attacked knight and develop.",
+      "c3": "Give the knight on d4 solid support.",
+      "Bc4": "Develop the last bishop to an active diagonal and get ready to castle.",
+      "Nxc6": "Trade knights to leave Black with doubled pawns.",
+      "e5": "Gain space and chase the knight.",
+      "Qe2": "Defend the e-pawn, which Black's queen attacks.",
+      "c4": "Chase the knight from the centre."
+    }
+  },
+  {
+    "name": "Vienna Game",
+    "side": "white",
+    "idea": "Defend e4 with the knight first, keeping the f-pawn free to attack with f4.",
+    "lines": {
+      "Vienna Gambit": "e4 e5 Nc3 Nf6 f4 d5 fxe5 Nxe4 Nf3 Be7 d4 O-O Bd3",
+      "2... Nc6": "e4 e5 Nc3 Nc6 Bc4 Nf6 d3 Na5 Nge2 Nxc4 dxc4"
+    },
+    "notes": {
+      "e4": "Take space in the centre and free your bishop and queen.",
+      "Nc3": "Guard e4 and leave the f-pawn free to advance.",
+      "f4": "Attack the centre from the side, as in a King's Gambit.",
+      "fxe5": "Take in the centre and attack the knight.",
+      "Nf3": "Develop and prepare to castle on the half-open file.",
+      "d4": "Claim the centre with a second pawn.",
+      "Bd3": "Challenge the strong knight on e4 and prepare to castle.",
+      "Bc4": "Point the bishop at f7.",
+      "d3": "Support e4 and the bishop, and open the other bishop's path.",
+      "Nge2": "Develop without blocking the f-pawn.",
+      "dxc4": "Recapture towards the centre, which opens the d-file for your queen."
+    }
+  },
+  {
+    "name": "King's Gambit",
+    "side": "white",
+    "idea": "Give up the f-pawn for the centre and an attack along the f-file.",
+    "lines": {
+      "Accepted": "e4 e5 f4 exf4 Nf3 g5 h4 g4 Ne5 Nf6 Bc4 d5 exd5 Bd6 d4",
+      "Declined": "e4 e5 f4 Bc5 Nf3 d6 c3 Nf6 d4 exd4 cxd4 Bb6"
+    },
+    "notes": {
+      "e4": "Take space in the centre and free your bishop and queen.",
+      "f4": "Offer a side pawn to pull Black's e-pawn away and open the f-file.",
+      "Nf3": "Develop, and stop the queen's check on h4.",
+      "h4": "Break up the pawn chain that protects Black's extra pawn.",
+      "Ne5": "Jump out of attack into the centre, eyeing g4 and f7.",
+      "Bc4": "Join the attack on f7.",
+      "exd5": "Take the pawn that blocks your bishop.",
+      "d4": "Build the centre, defend, and uncover the other bishop.",
+      "c3": "Prepare to push the d-pawn with support.",
+      "cxd4": "Recapture with a pawn for a big centre."
+    }
+  },
+  {
+    "name": "Queen's Gambit",
+    "side": "white",
+    "idea": "Offer the c-pawn to draw Black's d-pawn away and win the centre.",
+    "lines": {
+      "Declined": "d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 h6 Bh4 b6",
+      "Accepted": "d4 d5 c4 dxc4 Nf3 Nf6 e3 e6 Bxc4 c5 O-O a6",
+      "Slav Defence": "d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5 e3 e6 Bxc4 Bb4 O-O"
+    },
+    "notes": {
+      "d4": "Take the centre with a pawn that the queen already protects.",
+      "c4": "Offer a side pawn to draw Black's centre pawn away.",
+      "Nc3": "Add pressure on d5.",
+      "Bg5": "Pin the knight that defends d5.",
+      "e3": "Support the centre and open the bishop's path.",
+      "Nf3": "Develop, and keep Black from freeing the game with ... e5.",
+      "Bh4": "Keep the pin instead of trading.",
+      "Bxc4": "Win the pawn back with a developing move.",
+      "O-O": "King to safety, and the rook joins the game.",
+      "a4": "Stop Black holding the extra pawn with ... b5."
+    }
+  },
+  {
+    "name": "London System",
+    "side": "white",
+    "idea": "A solid set-up against almost anything: Bf4, e3, c3, Nd2 and Bd3.",
+    "lines": {
+      "Main line": "d4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nd2 e6 Ngf3 Bd6 Bg3 O-O Bd3",
+      "Early ... Qb6": "d4 d5 Bf4 c5 e3 Nc6 c3 Qb6 Qb3 c4 Qc2",
+      "Against ... g6": "d4 Nf6 Bf4 g6 e3 Bg7 Nf3 O-O Be2 d6 h3"
+    },
+    "notes": {
+      "d4": "Take the centre with a pawn that the queen already protects.",
+      "Bf4": "Bring this bishop out before the pawns shut it in.",
+      "e3": "Support d4 and open the other bishop's path.",
+      "c3": "Complete the solid pawn triangle around d4.",
+      "Nd2": "Develop towards the centre without blocking the c-pawn.",
+      "Ngf3": "Develop the other knight and watch e5.",
+      "Bg3": "Let Black trade on g3 if they like: it opens the h-file for you.",
+      "Bd3": "Aim the bishop at Black's king.",
+      "Qb3": "Meet the queen head on and guard b2.",
+      "Qc2": "Avoid the trade and keep the queen on a useful diagonal.",
+      "Nf3": "Develop and watch e5.",
+      "Be2": "Develop modestly and prepare to castle.",
+      "h3": "Make a retreat for the bishop, in case a knight chases it."
+    }
+  },
+  {
+    "name": "English Opening",
+    "side": "white",
+    "idea": "Control d5 from the side with c4, Nc3 and a bishop on g2.",
+    "lines": {
+      "Reversed Sicilian": "c4 e5 Nc3 Nf6 Nf3 Nc6 g3 d5 cxd5 Nxd5 Bg2 Nb6 O-O Be7",
+      "Symmetrical": "c4 c5 Nc3 Nc6 g3 g6 Bg2 Bg7 Nf3 Nf6 O-O O-O d4"
+    },
+    "notes": {
+      "c4": "Fight for d5 from the side.",
+      "Nc3": "Add a piece to the fight for d5.",
+      "Nf3": "Develop and put pressure on the centre.",
+      "g3": "Make room for the bishop on the long diagonal.",
+      "cxd5": "Trade a side pawn for a centre pawn.",
+      "Bg2": "Put the bishop on the long diagonal, looking at d5 and beyond.",
+      "O-O": "King to safety behind the bishop.",
+      "d4": "Now that you are developed, break open the centre."
+    }
+  },
+  {
+    "name": "Sicilian Najdorf",
+    "side": "black",
+    "idea": "Trade the c-pawn for White's d-pawn, then play ... a6 to prepare ... e5 or ... b5.",
+    "lines": {
+      "6. Be2": "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be2 e5 Nb3 Be7 O-O O-O",
+      "English Attack": "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3 Be6 f3 Be7 Qd2 O-O O-O-O",
+      "6. Bg5": "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bg5 e6 f4 Be7 Qf3 Qc7 O-O-O Nbd7",
+      "Alapin (2. c3)": "e4 c5 c3 Nf6 e5 Nd5 d4 cxd4 Nf3 Nc6 cxd4 d6"
+    },
+    "notes": {
+      "c5": "Fight for d4 from the side, with an unbalanced game.",
+      "d6": "Control e5 and prepare to develop the knight.",
+      "cxd4": "Trade a side pawn for a centre pawn.",
+      "Nf6": "Develop with an attack on the e-pawn.",
+      "a6": "Keep White's pieces off b5 and prepare to expand there.",
+      "e5": "Hit the knight and claim the centre.",
+      "Be7": "Develop quietly and prepare to castle.",
+      "O-O": "King to safety before the fight begins.",
+      "Be6": "Develop to a square that watches d5 and b3.",
+      "e6": "Build a solid centre and blunt the pin.",
+      "Qc7": "Eye the c-file and keep control of e5.",
+      "Nbd7": "Support the other knight and finish developing.",
+      "Nd5": "Move the attacked knight to the centre, where no pawn can chase it yet.",
+      "Nc6": "Develop and press on d4.",
+      "6... d6": "Challenge the advanced e-pawn."
+    }
+  },
+  {
+    "name": "Sicilian Dragon",
+    "side": "black",
+    "idea": "Put the bishop on g7, where it bears down the long diagonal.",
+    "lines": {
+      "Yugoslav Attack": "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 f3 O-O Qd2 Nc6 Bc4 Bd7 O-O-O",
+      "Classical": "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be2 Bg7 O-O O-O Be3 Nc6"
+    },
+    "notes": {
+      "c5": "Fight for d4 from the side, with an unbalanced game.",
+      "d6": "Control e5 and prepare to develop the knight.",
+      "cxd4": "Trade a side pawn for a centre pawn.",
+      "Nf6": "Develop with an attack on the e-pawn.",
+      "g6": "Make room for the Dragon bishop.",
+      "Bg7": "Put the bishop on the long diagonal, the heart of this opening.",
+      "O-O": "Castle behind the bishop.",
+      "Nc6": "Develop and add pressure on d4.",
+      "Bd7": "Finish developing and clear the c-file for a rook."
+    }
+  },
+  {
+    "name": "French Defence",
+    "side": "black",
+    "idea": "Let White have space, then attack the pawn on d4 with ... c5.",
+    "lines": {
+      "Winawer": "e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3 Bxc3+ bxc3 Ne7",
+      "Advance": "e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 a3 Nh6 b4 cxd4 cxd4 Nf5",
+      "Tarrasch": "e4 e6 d4 d5 Nd2 Nf6 e5 Nfd7 Bd3 c5 c3 Nc6 Ne2 cxd4 cxd4 f6",
+      "Exchange": "e4 e6 d4 d5 exd5 exd5 Nf3 Nf6 Bd3 Bd6 O-O O-O"
+    },
+    "notes": {
+      "e6": "Prepare to challenge the centre with solid support.",
+      "d5": "Challenge the e-pawn at once.",
+      "Bb4": "Pin the knight that defends e4.",
+      "c5": "Attack the base of White's pawn chain, on d4.",
+      "Bxc3+": "Trade the bishop to double White's pawns.",
+      "Ne7": "Develop here, as the usual knight square is covered by a pawn.",
+      "Nc6": "Develop and add pressure on d4.",
+      "Qb6": "Press on both d4 and b2.",
+      "Nh6": "Bring the knight round towards f5, to hit d4.",
+      "cxd4": "Open the c-file, now that White has committed.",
+      "Nf5": "Reach the ideal square, attacking d4.",
+      "Nf6": "Develop with an attack on the e-pawn.",
+      "Nfd7": "Step back from the pawn, ready to hit the centre with ... c5.",
+      "f6": "Chip at the front of the pawn chain.",
+      "exd5": "Recapture and free your light-squared bishop.",
+      "4... Nf6": "Develop naturally and prepare to castle.",
+      "Bd6": "Develop to an active diagonal.",
+      "O-O": "King to safety. The game is level."
+    }
+  },
+  {
+    "name": "Caro-Kann Defence",
+    "side": "black",
+    "idea": "Support ... d5 with ... c6, and get the light-squared bishop out before ... e6.",
+    "lines": {
+      "Classical": "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6 Nf3 Nd7 h5 Bh7 Bd3 Bxd3 Qxd3 e6",
+      "Advance": "e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5 Be3 cxd4 Nxd4 Ne7",
+      "Exchange": "e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 Nf6 Bf4 Bg4 Qb3 Qd7"
+    },
+    "notes": {
+      "c6": "Prepare to challenge the centre, supported by a pawn.",
+      "d5": "Challenge the e-pawn at once.",
+      "dxe4": "Take, to give your pieces room.",
+      "3... Bf5": "Get this bishop outside the pawn chain before you close it in.",
+      "4... Bf5": "Develop with an attack on the knight.",
+      "Bg6": "Step back from the knight and stay on the diagonal.",
+      "h6": "Give the bishop a hiding place before the h-pawn traps it.",
+      "Nd7": "Control e5 and prepare the other knight.",
+      "Bh7": "Tuck the bishop away from the pawn.",
+      "Bxd3": "Trade off White's good bishop.",
+      "e6": "Make a solid centre, now that the bishop is out.",
+      "c5": "Strike at White's centre, at d4.",
+      "cxd4": "Open the position and remove a centre pawn.",
+      "Ne7": "Defend the bishop on f5 and keep developing.",
+      "cxd5": "Recapture with a side pawn and keep one in the centre.",
+      "Nc6": "Develop and attack d4.",
+      "Nf6": "Develop to the natural square and watch e4.",
+      "Bg4": "Bring the bishop out actively.",
+      "Qd7": "Defend b7, which White's queen attacks."
+    }
+  },
+  {
+    "name": "Scandinavian Defence",
+    "side": "black",
+    "idea": "Challenge e4 on the first move, then build a sturdy ... c6 and ... e6 shell.",
+    "lines": {
+      "3... Qa5": "e4 d5 exd5 Qxd5 Nc3 Qa5 d4 Nf6 Nf3 c6 Bc4 Bf5 Bd2 e6"
+    },
+    "notes": {
+      "d5": "Challenge the e-pawn on the very first move.",
+      "Qxd5": "Take the pawn back at once.",
+      "Qa5": "Move the attacked queen to a safe, active square.",
+      "Nf6": "Develop and control e4 and d5.",
+      "c6": "Give the queen a way back and guard d5.",
+      "Bf5": "Bring the bishop out before closing the pawns.",
+      "e6": "Finish the solid shell and free the other bishop."
+    }
+  },
+  {
+    "name": "Petrov Defence",
+    "side": "black",
+    "idea": "Answer the attack on e5 by attacking e4, for a sound, symmetrical game.",
+    "lines": {
+      "Classical": "e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d4 d5 Bd3 Nc6 O-O Be7",
+      "Steinitz (3. d4)": "e4 e5 Nf3 Nf6 d4 Nxe4 Bd3 d5 Nxe5 Nd7 Nxd7 Bxd7 O-O"
+    },
+    "notes": {
+      "e5": "Claim your own share of the centre.",
+      "Nf6": "Don't defend. Counterattack White's e-pawn.",
+      "d6": "Chase the knight first. Taking on e4 at once would lose material.",
+      "Nxe4": "Take the pawn, now that it is safe.",
+      "d5": "Support your knight in the centre.",
+      "Nc6": "Develop and put pressure on d4.",
+      "Be7": "Develop and prepare to castle.",
+      "Nd7": "Challenge White's strong knight on e5.",
+      "Bxd7": "Recapture with a developing move."
+    }
+  },
+  {
+    "name": "King's Indian Defence",
+    "side": "black",
+    "idea": "Let White build a centre, castle, then strike it with ... e5 and attack on the king's side.",
+    "lines": {
+      "Classical": "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6 d5 Ne7",
+      "Sämisch": "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f3 O-O Be3 e5 d5 Nh5 Qd2 f5"
+    },
+    "notes": {
+      "Nf6": "Develop and stop e4 for the moment.",
+      "g6": "Make room for the bishop.",
+      "Bg7": "Aim down the long diagonal at White's centre.",
+      "d6": "Hold back e5 before White rolls forward.",
+      "O-O": "King to safety, before you strike.",
+      "e5": "Now challenge the big centre.",
+      "Nc6": "Add pressure on d4 and ask White to decide.",
+      "Ne7": "Bring the attacked knight round to the king's side, where you will attack.",
+      "Nh5": "Clear the way for the f-pawn.",
+      "f5": "Launch the thematic break against e4."
+    }
+  },
+  {
+    "name": "Nimzo-Indian Defence",
+    "side": "black",
+    "idea": "Pin the knight on c3 to hold back e4, ready to give White doubled pawns.",
+    "lines": {
+      "4. e3": "d4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3 c5 O-O Nc6",
+      "Classical (4. Qc2)": "d4 Nf6 c4 e6 Nc3 Bb4 Qc2 O-O a3 Bxc3+ Qxc3 b6 Bg5 Bb7"
+    },
+    "notes": {
+      "Nf6": "Develop and stop e4 for the moment.",
+      "e6": "Open the way for the dark-squared bishop.",
+      "Bb4": "Pin the knight, so White can't easily play e4.",
+      "O-O": "Get castled early and stay flexible.",
+      "d5": "Take your share of the centre.",
+      "c5": "Hit the centre from the side too.",
+      "Nc6": "Develop and add pressure on d4.",
+      "Bxc3+": "Trade bishop for knight and keep control of e4.",
+      "b6": "Prepare the bishop's long diagonal.",
+      "Bb7": "Take over the long diagonal and watch e4."
+    }
+  },
+  {
+    "name": "Grünfeld Defence",
+    "side": "black",
+    "idea": "Give White a big pawn centre, then attack it with the g7 bishop and ... c5.",
+    "lines": {
+      "Exchange, 7. Bc4": "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Bc4 c5 Ne2 Nc6 Be3 O-O O-O",
+      "Exchange, 7. Nf3": "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5 Be3 Qa5 Qd2 Nc6"
+    },
+    "notes": {
+      "Nf6": "Develop and stop e4 for the moment.",
+      "g6": "Make room for the bishop.",
+      "d5": "Strike the centre straight away. This is what makes it a Grünfeld.",
+      "Nxd5": "Recapture with the knight.",
+      "Nxc3": "Trade the attacked knight and let White have a big centre to aim at.",
+      "Bg7": "Aim the bishop at d4.",
+      "c5": "Attack the centre from the side.",
+      "Nc6": "Add another attacker against d4.",
+      "O-O": "King to safety. The pressure on d4 stays.",
+      "Qa5": "Pin and pester the pawn on c3."
+    }
+  }
+]
