@@ -30,6 +30,8 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from coach import Coach, CoachError
+from human import LEVELS, Human
+from position import in_check, read_board
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ENGINE = os.environ.get("ENGINE", "target/release/engine")
@@ -42,12 +44,9 @@ PAGES = {
     "/pieces.js": ("pieces.js", "text/javascript"),
 }
 PORT = int(os.environ.get("PORT", "8064"))
-# How to play at about each Elo rating. The weaker levels look one move ahead and
-# misjudge each move by a random amount, this many hundredths of a pawn on average
-# (as a standard deviation). The others search this many positions. The ratings from
-# 1000 up were measured in games against Stockfish 19 at its UCI_Elo levels, and
-# are good to about 100 points. Those below are extrapolated.
-NOISE = {"400": 700, "600": 340, "800": 200, "1000": 120, "1200": 48, "1400": 10}
+# How many positions to search at about each Elo rating. These were measured in games
+# against Stockfish 19 at its UCI_Elo levels, and are good to about 100 points on that
+# scale. tools/human.py plays the levels below them.
 LIMITS = {
     "1600": "nodes 5500",
     "1800": "nodes 17000",
@@ -60,50 +59,6 @@ REVIEW = "movetime 500"  # For each position
 MOST = 1000  # Scores in a review stop at ten pawns, and a mate counts as that.
 # How many percentage points of winning chances a move has to lose to be called this
 LABELS = [(15, "blunder"), (10, "mistake"), (5, "inaccuracy")]
-
-KNIGHT = [(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)]
-STRAIGHT = [(0, 1), (1, 0), (0, -1), (-1, 0)]
-DIAGONAL = [(1, 1), (1, -1), (-1, -1), (-1, 1)]
-
-
-def read_board(fen):
-    """The pieces by square, such as {"e1": "K"}."""
-    board = {}
-    for row, text in enumerate(fen.split()[0].split("/")):
-        file = 0
-        for char in text:
-            if char.isdigit():
-                file += int(char)
-            else:
-                board["abcdefgh"[file] + str(8 - row)] = char
-                file += 1
-    return board
-
-
-def in_check(fen):
-    board, white = read_board(fen), fen.split()[1] == "w"
-    king = next(at for at, piece in board.items() if piece == ("K" if white else "k"))
-    file, rank = ord(king[0]), int(king[1])
-
-    def hits(steps, kinds, far):
-        for right, up in steps:
-            for distance in range(1, 8 if far else 2):
-                piece = board.get(chr(file + right * distance) + str(rank + up * distance))
-                if piece:
-                    if piece.islower() == white and piece.lower() in kinds:
-                        return True
-                    break
-        return False
-
-    ahead = 1 if white else -1
-    return (
-        hits(KNIGHT, "n", False)
-        or hits(STRAIGHT, "rq", True)
-        or hits(DIAGONAL, "bq", True)
-        or hits(STRAIGHT + DIAGONAL, "k", False)
-        or hits([(-1, ahead), (1, ahead)], "p", False)
-    )
-
 
 def name_move(fen, legal, move):
     """The move as people write it, such as Nbd7 or exd8=Q, but without + or #."""
@@ -179,11 +134,15 @@ class Engine:
         )
         self.trace = []  # What it said during its last search, line by line
         self.name = self.ask("uci", "uciok")[0].removeprefix("id name ")
+        self.human = Human(self)
 
     def ask(self, command, last):
         """Sends a command, and returns the lines up to the one that starts with `last`."""
         self.process.stdin.write(command + "\n")
         self.process.stdin.flush()
+        return self.read(last)
+
+    def read(self, last):
         lines = []
         while not lines or not lines[-1].startswith(last):
             line = self.process.stdout.readline()
@@ -207,16 +166,34 @@ class Engine:
         """Its move at a level, and what it said about its search, if that means anything."""
         if level in LIMITS:
             return self.choose(moves, LIMITS[level])
-        return max(legal, key=lambda move: self.judge(moves + [move]) + random.gauss(0, NOISE[level])), ""
+        return self.human.choose(level, moves, legal), ""
 
-    def judge(self, moves):
-        """How good the position after these moves is for whoever made the last one."""
-        _, info = self.choose(moves, "depth 1")
-        if not info:  # The game is over.
-            return 3000 if in_check(self.look(moves)[0]) else 0
-        words = info.split()
-        kind, value = words[words.index("score") + 1 :][:2]
-        return -int(value) if kind == "cp" else 2000 if int(value) < 0 else -2000
+    def ask_all(self, commands, last):
+        """Sends many commands at once, which is much faster, and returns the lines for each."""
+        found = []
+        for at in range(0, len(commands), 50):  # Few enough for the pipes to hold
+            some = commands[at : at + 50]
+            lines = self.ask("\n".join(some), last)
+            for left in range(len(some), 0, -1):
+                found.append(lines)
+                lines = self.read(last) if left > 1 else []
+        return found
+
+    def look_all(self, places):
+        """The position after a move in each of these positions, and its legal moves."""
+        found = self.ask_all([f"position fen {fen} moves {move}\nd" for fen, move in places], "legal")
+        return [(lines[-2].removeprefix("fen "), lines[-1].split()[1:]) for lines in found]
+
+    def score_all(self, places):
+        """What a quick look says after a move in each of these positions, for the side to
+        move, in hundredths of a pawn. It is None if the game is over."""
+        found = self.ask_all([f"position fen {fen} moves {move}\ngo depth 1" for fen, move in places], "bestmove")
+        scores = []
+        for lines in found:
+            words = lines[-2].split() if len(lines) > 1 else []
+            kind, value = words[words.index("score") + 1 :][:2] if words else ("", 0)
+            scores.append(None if not words else int(value) if kind == "cp" else 2000 if int(value) > 0 else -2000)
+        return scores
 
     @staticmethod
     def position(moves):
@@ -354,7 +331,7 @@ class Game:
         else:
             move, info = self.engine.choose_at(level, self.moves, self.seen[-1][1])
             self.trace = self.engine.trace if info else []
-            how = f"go {LIMITS[level]}" if level in LIMITS else f"1 ply, noise σ = {NOISE[level]} cp"
+            how = f"go {LIMITS[level]}" if level in LIMITS else "2 plies, with human oversights"
         self.play(move)
         self.info, self.how = info, how
 

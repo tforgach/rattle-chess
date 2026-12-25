@@ -23,6 +23,7 @@ The engine plays only what `verified/referee` approves. That crate is proved to 
 | `tools/check_spec.py` | Compares those rules with python-chess, and checks that it notices mistakes planted in them. |
 | `tools/compare.py` | Compares the engine with python-chess, and plays games. |
 | `tools/play.py` | A board in your browser, to play against the engine at levels from about 400 to 2400 Elo, and review your games. It can drill you in openings, move by move, with Claude as an optional coach that speaks up when you make a mistake. |
+| `tools/human.py` | How it plays at 1400 and below: it overlooks the kinds of moves that people do. |
 | `tools/web/` | The page that it shows: plain HTML, CSS and JavaScript, with nothing to build or install. |
 | `tools/coach.py` | The coach. It uses the `claude` command and its sign-in, so it needs [Claude Code](https://claude.com/claude-code) and counts towards your Claude plan. |
 | `tools/openings.json` | The opening lines, and why each move is played. |

@@ -78,7 +78,7 @@ h2 span { font-weight: 400; text-align: right; }
 #pieces .moving { z-index: 2; }
 #pieces .held { z-index: 3; transition: none; } #pieces .held svg { transform: scale(1.16); filter: drop-shadow(0 6px 8px #0007); }
 #pieces .gone svg { transform: scale(.4); opacity: 0; }
-#pieces .fell svg { transform: rotate(82deg) translate(6%, -14%); transition: transform .7s .25s var(--spring); opacity: .75; }
+#pieces .fell svg { transform: rotate(90deg); transition: transform .5s .25s var(--glide), opacity .5s .25s; opacity: .75; }
 .bit { position: absolute; width: 1.7%; height: 1.7%; z-index: 4; }
 #arrows { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
 #arrows g { opacity: .92; } #arrows path { fill: none; stroke: var(--arrow, #2f8fe6); stroke-width: .15; stroke-linecap: round; stroke-linejoin: round; }
