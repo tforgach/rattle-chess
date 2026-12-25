@@ -34,6 +34,13 @@ from coach import Coach, CoachError
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ENGINE = os.environ.get("ENGINE", "target/release/engine")
 OPENINGS = json.loads(pathlib.Path(__file__).with_name("openings.json").read_text("utf-8"))
+WEB = pathlib.Path(__file__).with_name("web")
+PAGES = {
+    "/": ("index.html", "text/html"),
+    "/style.css": ("style.css", "text/css"),
+    "/app.js": ("app.js", "text/javascript"),
+    "/pieces.js": ("pieces.js", "text/javascript"),
+}
 PORT = int(os.environ.get("PORT", "8064"))
 # How to play at about each Elo rating. The weaker levels look one move ahead and
 # misjudge each move by a random amount, this many hundredths of a pawn on average
@@ -170,6 +177,7 @@ class Engine:
         self.process = subprocess.Popen(
             ENGINE.split(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1, cwd=ROOT
         )
+        self.trace = []  # What it said during its last search, line by line
         self.name = self.ask("uci", "uciok")[0].removeprefix("id name ")
 
     def ask(self, command, last):
@@ -192,7 +200,7 @@ class Engine:
     def choose(self, moves, limit):
         """Its move, and the last thing it said about its search."""
         lines = self.ask(f"{self.position(moves)}\ngo {limit}", "bestmove")
-        info = [line for line in lines if line.startswith("info depth")]
+        self.trace = info = [line for line in lines if line.startswith("info depth")]
         return lines[-1].split()[1], info[-1] if info else ""
 
     def choose_at(self, level, moves, legal):
@@ -227,6 +235,7 @@ class Game:
             side = random.choice(["white", "black"])
         self.side = "b" if side == "black" else "w"
         self.moves, self.sans, self.info = [], [], ""
+        self.trace, self.how = [], ""  # The engine's last search, and how it chose its move
         self.seen = [self.engine.look([])]  # Each position so far, and its legal moves.
         self.scores = {}  # What the engine thinks of each position that it was asked about
         self.reviewing = False
@@ -341,10 +350,13 @@ class Game:
         if book:
             aimed = [move for move, names in book.items() if self.aim in names]
             move, info = random.choice(aimed or list(book)), ""
+            self.trace, how = [], "from the opening book"
         else:
             move, info = self.engine.choose_at(level, self.moves, self.seen[-1][1])
+            self.trace = self.engine.trace if info else []
+            how = f"go {LIMITS[level]}" if level in LIMITS else f"1 ply, noise σ = {NOISE[level]} cp"
         self.play(move)
-        self.info = info
+        self.info, self.how = info, how
 
     def undo(self):
         """Takes back your last move, and the engine's answer to it."""
@@ -353,6 +365,7 @@ class Game:
             del self.moves[mine[-1] :], self.sans[mine[-1] :], self.seen[mine[-1] + 1 :]
             self.scores = {at: score for at, score in self.scores.items() if at <= mine[-1]}
             self.info, self.hint = "", None
+            self.trace, self.how = [], ""
             self.wrong, self.tries = None, 0
 
     def find_hint(self):
@@ -445,17 +458,21 @@ class Game:
     def state(self):
         legal = self.seen[-1][1]
         result = self.result()
+        names = {} if result else {move: name_move(*self.seen[-1], move) for move in legal}
         return {
             "engine": self.engine.name,
             "side": self.side,
             "turn": self.turn(),
             "boards": [read_board(seen[0]) for seen in self.seen],
             "checks": [in_check(seen[0]) for seen in self.seen],
-            "legal": [] if result else legal,
+            "fens": [seen[0] for seen in self.seen],
+            "legal": names,
             "result": result,
             "moves": self.moves,
             "sans": self.sans,
             "info": self.info,
+            "trace": self.trace,
+            "how": self.how,
             "review": self.review(),
             "lesson": self.lesson(),
             "hint": self.hint,
@@ -497,10 +514,10 @@ def make_handler(game):
         def do_GET(self):
             if self.path == "/openings":
                 return self.reply(200, "application/json", json.dumps(OPENINGS).encode())
-            if self.path != "/":
+            if self.path not in PAGES:
                 return self.reply(404, "text/plain", b"Not found")
-            page = pathlib.Path(__file__).with_name("play.html").read_bytes()
-            self.reply(200, "text/html; charset=utf-8", page)
+            name, kind = PAGES[self.path]
+            self.reply(200, f"{kind}; charset=utf-8", (WEB / name).read_bytes())
 
         def do_POST(self):
             code = 200

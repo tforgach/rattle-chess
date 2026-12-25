@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rattle-chess</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='%23171c24' d='M0 0h16v16H0z'/><path fill='%23ffb454' d='M3 3h5v5H3zM8 8h5v5H8z'/></svg>">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+
+<main>
+  <section class="side" id="left">
+    <div class="panel" id="log">
+      <h2>moves<span id="count"></span></h2>
+      <ol id="moves" aria-label="Moves"></ol>
+    </div>
+    <div class="panel" id="coach" hidden>
+      <h2>coach<span>claude</span></h2>
+      <div id="talk" role="log"></div>
+      <form id="ask"><span aria-hidden="true">?</span><input id="question" placeholder="ask about this position" aria-label="Question for the coach" maxlength="2000" autocomplete="off"></form>
+    </div>
+  </section>
+
+  <section id="center">
+    <div id="status" role="status"><span id="spinner" aria-hidden="true"></span><span id="said">starting</span></div>
+    <div id="stage">
+      <div id="gauge" aria-hidden="true"><div></div><span></span></div>
+      <div id="frame">
+        <div id="cells"></div>
+        <div id="pieces" aria-hidden="true"></div>
+        <svg id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>
+        <div id="promote" role="dialog" aria-label="Promote to" hidden></div>
+      </div>
+    </div>
+    <div id="command">
+      <ul id="options" role="listbox" aria-label="Suggestions" hidden></ul>
+      <label for="line-in" aria-hidden="true">›</label>
+      <input id="line-in" role="combobox" aria-expanded="false" aria-controls="options" aria-label="Type a move or a command" placeholder="type a move or a command" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <kbd>⌘K</kbd>
+    </div>
+  </section>
+
+  <section class="side" id="right">
+    <form class="panel" id="config">
+      <h2>game.toml<span id="unsaved"></span></h2>
+      <div class="field"><label for="side">side</label><select id="side" class="text">
+        <option value="white">"white"</option><option value="black">"black"</option><option value="random">"random"</option></select></div>
+      <div class="field"><label for="level">elo</label><output id="elo" for="level"></output><input type="range" id="level" min="0" max="11" step="1"></div>
+      <div class="field"><label for="opening">opening</label><select id="opening" class="text"><option value="">none</option></select></div>
+      <div class="field nested" hidden><label for="line">line</label><select id="line" class="text"></select></div>
+      <div class="field nested" hidden><label for="mode">practice</label><select id="mode" class="text">
+        <option value="show">"show me the moves"</option><option value="test">"test me"</option></select></div>
+      <div class="field"><label for="coaching">coach</label><button type="button" id="coaching" role="switch" aria-checked="false">false</button></div>
+      <button id="new">Start Game</button>
+      <div id="actions">
+        <button type="button" id="undo">Take back</button><button type="button" id="hint">Hint</button><button type="button" id="start">Review</button>
+      </div>
+    </form>
+    <div class="panel" id="lesson" hidden></div>
+    <div class="panel" id="review" hidden>
+      <h2>review<span id="problems"></span></h2>
+      <div id="scores"></div>
+      <svg id="graph" preserveAspectRatio="none" role="img" aria-label="White's winning chances over the game"></svg>
+      <ul id="findings"></ul>
+    </div>
+    <div class="panel" id="engine" hidden>
+      <h2>search<span id="how"></span></h2>
+      <table id="trace"></table>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span id="build"></span>
+  <span id="ply"></span>
+  <button id="fen" title="Copy the position (FEN)"></button>
+  <span id="trip" title="How long the last request took"></span>
+</footer>
+</html>
