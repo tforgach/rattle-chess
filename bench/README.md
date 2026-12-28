@@ -6,28 +6,44 @@
 
 ## Results
 
-On 28 December 2026: Rattle at `3237c1496`, Blood 0.0.25 and Rust 1.101.0, on an Apple M6. Everything was built for x86-64-v3 Linux, with overflow checks, and ran under Rosetta. Times are the median of 7 rounds, in milliseconds. Instructions are in millions.
+**Blood is faster on the engine, and the two are about level on the proved lister.** These are milliseconds on three x86-64 processors, from [GitHub's machines](https://github.com/tforgach/rattle-chess/actions/runs/52343035178) on 28 December 2026. Each is the median of 22 rounds, on two machines. The compilers are Rattle at `3237c1496`, Blood 0.0.25 and Rust 1.101.0, all with overflow checks, for x86-64-v3.
 
-| Work | Rattle | Blood | Rust | Rattle's instructions | Blood's | Rust's |
-|---|--:|--:|--:|--:|--:|--:|
-| Search: start, depth 9 | 127 | **118** | 145 | 1976 | 1729 | **1612** |
-| Search: kiwipete, depth 7 | 201 | **180** | 234 | 3096 | 2625 | **2477** |
-| Search: middlegame, depth 7 | 106 | **91** | 115 | 1584 | 1360 | **1268** |
-| Search: ending, depth 11 | **134** | 143 | 188 | 2029 | 1826 | **1812** |
-| Perft: start, depth 5 | **192** | 227 | 297 | 4600 | **3905** | 3916 |
-| Perft: kiwipete, depth 4 | 394 | **252** | 407 | 6208 | **4398** | 4540 |
-| Proved lister: kiwipete, depth 3 | **177** | 283 | 499 | **2782** | 3705 | 5864 |
-| Proved lister: middlegame, depth 3 | **166** | 279 | 489 | **2642** | 3642 | 5740 |
+| Work | EPYC 9V45: Rattle | Blood | Rust | EPYC 9V74: Rattle | Blood | Rust | Xeon 6975P-C: Rattle | Blood | Rust |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| Search: start, depth 9 | 145 | 122 | **120** | 177 | **147** | 150 | 181 | **146** | 150 |
+| Search: kiwipete, depth 7 | 222 | **176** | 192 | 276 | **215** | 239 | 290 | **216** | 243 |
+| Search: middlegame, depth 7 | 115 | **96** | 99 | 142 | **115** | 124 | 150 | **114** | 125 |
+| Search: ending, depth 11 | 163 | 150 | **146** | 194 | 175 | **170** | 204 | **173** | 178 |
+| Perft: start, depth 5 | 203 | 165 | **151** | 260 | 218 | **207** | 246 | **197** | 200 |
+| Perft: kiwipete, depth 4 | 396 | **206** | 313 | 508 | **243** | 397 | 548 | **285** | 404 |
+| Proved lister: kiwipete, depth 3 | 150 | **145** | 250 | **211** | 218 | 340 | 203 | **173** | 341 |
+| Proved lister: middlegame, depth 3 | 143 | **143** | 243 | **201** | 215 | 333 | 191 | **170** | 333 |
 
-- For search and perft, Rattle's column is the verified engine from `docker/build.sh`. An unproved `-O3` build of it executes the same number of instructions.
-- The "proved lister" is `generate::legal_moves` and `moves::after`, whose source is proved. Its benchmark program is built with `-O3` and isn't proved itself. Rust gets that source without its contracts, from `erase.py`.
-- Every build gave the same answers: the same counts, and the same nodes, score and line at each depth.
+- **Search:** Blood takes 14 to 21% less time than Rattle on average over the four positions, depending on the machine. It is ahead in each position on all six machines.
+- **Perft:** Blood takes 16 to 20% less time from the start position, and about half the time on kiwipete.
+- **Proved lister:** the two are within 7% on the AMD processors, and Blood takes 11 to 15% less time on the Intel one.
+- **Variants:** Rattle's `--whole-program` and Blood's `--opt 3 --lto full` change none of this. The first is up to 8% faster and the second is mostly slower than the default. The workflow's log has them all.
 
-**What this shows:**
+For search and perft, Rattle's column is the verified engine from `docker/build.sh`. The "proved lister" is `generate::legal_moves` and `moves::after`, whose source is proved, but its benchmark program is built with `-O3` and isn't proved itself. Rust gets that source without its contracts, from `erase.py`. Every build gave the same answers: the same counts, and the same nodes, score and line at each depth.
 
-- **Rattle is faster on the proved lister**, by 1.6 to 1.7 times, and with 25 to 27% fewer instructions.
-- **Blood is somewhat ahead on the engine**. It executes 10 to 29% fewer instructions than Rattle in all six rows, and is faster in four of them.
-- **Close calls aren't settled.** Rosetta translates x86-64 to ARM and favours some code over other code. Blood's `--opt 3 --lto full` is up to 1.7 times slower than its default here, but no more than 2% slower on ARM, and mostly faster. A real x86-64 computer may rank the engines differently.
+### Don't trust times from Rosetta
+
+On an Apple M6, where Rosetta translates the same programs to ARM, Rattle looked 1.6 to 1.7 times *faster* than Blood on the proved lister, and ahead in two of the six engine rows. None of that holds on a real x86-64 processor. `bench/run.sh` runs that way on a Mac, so use it to check that all builds agree, and the workflow `bench` for times.
+
+Instructions don't depend on the computer, but don't settle it either. Rattle executes 25 to 27% fewer than Blood on the lister, for about the same time. In millions:
+
+| Work | Rattle | Blood | Rust |
+|---|--:|--:|--:|
+| Search: start, depth 9 | 1976 | 1729 | **1612** |
+| Search: kiwipete, depth 7 | 3096 | 2625 | **2477** |
+| Search: middlegame, depth 7 | 1584 | 1360 | **1268** |
+| Search: ending, depth 11 | 2029 | 1826 | **1812** |
+| Perft: start, depth 5 | 4600 | **3905** | 3916 |
+| Perft: kiwipete, depth 4 | 6208 | **4398** | 4540 |
+| Proved lister: kiwipete, depth 3 | **2782** | 3705 | 5864 |
+| Proved lister: middlegame, depth 3 | **2642** | 3642 | 5740 |
+
+### On ARM
 
 On the Mac itself, without Rosetta, Rattle can't take part. Blood and Rust, in milliseconds:
 
@@ -58,10 +74,12 @@ docker run --rm --platform linux/amd64 -v "$PWD/toolchain/blood-linux:/blood" -v
 
 ```sh
 bench/build.sh       # build every variant, in about a minute
-bench/run.sh         # time them: leave the computer alone for a minute
+bench/run.sh         # time them, but see above about Rosetta
 bench/count.sh       # count instructions with QEMU, which the first run builds
 bench/native.sh      # Blood and Rust, without Docker
 ```
+
+The workflow `bench` times the programs of the release [`blood-chess-programs`](https://github.com/tforgach/rattle-chess/releases/tag/blood-chess-programs), which `bench/build.sh` made. After changing the engine, upload them again and update the hash in `.github/workflows/bench.yml`.
 
 To test the Blood engine:
 
