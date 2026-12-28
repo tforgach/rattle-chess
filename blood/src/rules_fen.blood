@@ -1,0 +1,223 @@
+/// Reading and writing positions (FEN) and moves (UCI's `e2e4`, `e7e8q`). A port of
+/// `rules/src/fen.rs`.
+namespace rules.fen
+
+priv fn kind_of(letter: u8) -> Option<rules.Kind> {
+    match letter {
+        'p' => .Some(.Pawn),
+        'n' => .Some(.Knight),
+        'b' => .Some(.Bishop),
+        'r' => .Some(.Rook),
+        'q' => .Some(.Queen),
+        'k' => .Some(.King),
+        _ => .None,
+    }
+}
+
+priv fn letter_of(kind: rules.Kind) -> u8 {
+    match kind {
+        .Pawn => 'p',
+        .Knight => 'n',
+        .Bishop => 'b',
+        .Rook => 'r',
+        .Queen => 'q',
+        .King => 'k',
+    }
+}
+
+priv fn parse_square(text: [u8]) -> Option<u8> {
+    if text.len() != 2 || text[0] < 'a' || text[0] > 'h' || text[1] < '1' || text[1] > '8' { return .None }
+    .Some((text[1] - '1') * 8 + (text[0] - 'a'))
+}
+
+priv fn write_square(square: u8, mut out: std.bytes.Bytes) {
+    out.push_byte(rules.file_of(square) + 'a')
+    out.push_byte(rules.rank_of(square) + '1')
+}
+
+pub fn parse_move(text: [u8]) -> Option<rules.Move> {
+    if text.len() != 4 && text.len() != 5 { return .None }
+    let .Some(from) = parse_square(text[0..2]) else { return .None }
+    let .Some(to) = parse_square(text[2..4]) else { return .None }
+    let promotion: Option<rules.Kind> = .None
+    if text.len() == 5 {
+        let .Some(kind) = kind_of(text[4]) else { return .None }
+        promotion = .Some(kind)
+    }
+    .Some(rules.Move { from, to, promotion })
+}
+
+pub fn write_move(mv: rules.Move, mut out: std.bytes.Bytes) {
+    write_square(mv.from, mut out)
+    write_square(mv.to, mut out)
+    if mv.promotion is .Some(kind) { out.push_byte(letter_of(kind)) }
+}
+
+priv fn parse_cells(text: [u8]) -> Option<[Option<rules.Piece>; 64]> {
+    let cells: [Option<rules.Piece>; 64] = [.None; 64]
+    let rank: u64 = 7
+    let file: u64 = 0
+    for letter in text {
+        if letter == '/' {
+            if file != 8 || rank == 0 { return .None }
+            rank -= 1
+            file = 0
+        } else if letter >= '1' && letter <= '8' {
+            file += (letter - '0').to_u64()
+            if file > 8 { return .None }
+        } else {
+            let is_upper: bool = letter >= 'A' && letter <= 'Z'
+            let .Some(kind) = kind_of(if is_upper { letter + 32 } else { letter }) else { return .None }
+            if file > 7 { return .None }
+            let color: rules.Color = if is_upper { .White } else { .Black }
+            cells[rank * 8 + file] = .Some(rules.Piece { color, kind })
+            file += 1
+        }
+    }
+    if rank == 0 && file == 8 { .Some(cells) } else { .None }
+}
+
+priv fn count_kings(p: rules.Position, color: rules.Color) -> u32 {
+    let count: u32 = 0
+    for square in 0..64u8 {
+        if p.holds(square, color, .King) { count += 1 }
+    }
+    count
+}
+
+priv fn has_pawn_on_last_ranks(p: rules.Position) -> bool {
+    for file in 0..8u8 {
+        if p.holds(file, .White, .Pawn) || p.holds(file, .Black, .Pawn) { return true }
+        if p.holds(56 + file, .White, .Pawn) || p.holds(56 + file, .Black, .Pawn) { return true }
+    }
+    false
+}
+
+/// Drops castling rights whose king or rook isn't at home.
+priv fn real_castling(p: rules.Position, claimed: rules.Castling) -> rules.Castling {
+    let white: bool = p.holds(4, .White, .King)
+    let black: bool = p.holds(60, .Black, .King)
+    rules.Castling {
+        white_king: claimed.white_king && white && p.holds(7, .White, .Rook),
+        white_queen: claimed.white_queen && white && p.holds(0, .White, .Rook),
+        black_king: claimed.black_king && black && p.holds(63, .Black, .Rook),
+        black_queen: claimed.black_queen && black && p.holds(56, .Black, .Rook),
+    }
+}
+
+/// Whether an enemy pawn can have just jumped over this square.
+priv fn is_real_en_passant(p: rules.Position, square: u8) -> bool {
+    let rank: u8 = if p.turn == .White { 5 } else { 2 }
+    if rules.rank_of(square) != rank { return false }
+    let from: u8 = if p.turn == .White { square + 8 } else { square - 8 }
+    let to: u8 = if p.turn == .White { square - 8 } else { square + 8 }
+    p.at(square).is_none() && p.at(from).is_none() && p.holds(to, p.turn.other(), .Pawn)
+}
+
+/// The words of a line, without the spaces between them.
+pub fn words(line: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let bytes: [u8] = line
+    let from: u64 = 0
+    for at in 0..bytes.len() {
+        if bytes[at] <= ' ' {
+            if at > from { out.push(line[from..at].clone()) }
+            from = at + 1
+        }
+    }
+    if bytes.len() > from { out.push(line[from..bytes.len()].clone()) }
+    out
+}
+
+priv fn word(fields: [str], index: u64, missing: str) -> str {
+    if index < fields.len() { fields[index].clone() } else { missing.clone() }
+}
+
+priv fn counter(text: str) -> Option<u32> {
+    let n: u64 = std.num.parse_u64(text) ?? std.u64.MAX
+    if n <= 4_294_967_295 { .Some(n.to_u32()) } else { .None }
+}
+
+/// Reads the fields of a FEN, whose two counters may be missing. It refuses positions
+/// that break `Position`'s invariants, but only drops impossible castling rights and
+/// en passant squares, since other programs often write those.
+pub fn parse(fields: [str]) -> Option<rules.Position> {
+    if fields.len() < 2 { return .None }
+    let .Some(cells) = parse_cells(fields[0]) else { return .None }
+    let turn: rules.Color = .White
+    if fields[1] == "b" {
+        turn = .Black
+    } else if fields[1] != "w" {
+        return .None
+    }
+    let none: rules.Castling = rules.Castling { white_king: false, white_queen: false, black_king: false, black_queen: false }
+    let claimed: rules.Castling = none
+    let rights: str = word(fields, 2, "-")
+    let letters: [u8] = rights
+    for letter in letters {
+        match letter {
+            'K' => claimed.white_king = true,
+            'Q' => claimed.white_queen = true,
+            'k' => claimed.black_king = true,
+            'q' => claimed.black_queen = true,
+            '-' => {}
+            _ => return .None,
+        }
+    }
+    let en_passant: Option<u8> = .None
+    let jumped: str = word(fields, 3, "-")
+    if jumped != "-" {
+        let .Some(square) = parse_square(jumped) else { return .None }
+        en_passant = .Some(square)
+    }
+    let .Some(halfmoves) = counter(word(fields, 4, "0")) else { return .None }
+    let .Some(fullmoves) = counter(word(fields, 5, "1")) else { return .None }
+
+    let p: rules.Position = rules.Position { cells, turn, castling: none, en_passant: .None, halfmoves, fullmoves }
+    if count_kings(p, .White) != 1 || count_kings(p, .Black) != 1 || has_pawn_on_last_ranks(p) || p.in_check(turn.other()) {
+        return .None
+    }
+    p.castling = real_castling(p, claimed)
+    if en_passant is .Some(square) {
+        if is_real_en_passant(p, square) { p.en_passant = .Some(square) }
+    }
+    .Some(p)
+}
+
+pub fn write(p: rules.Position, mut out: std.bytes.Bytes) {
+    for row in 0..8u8 {
+        let rank: u8 = 7 - row
+        let empty: u8 = 0
+        for file in 0..8u8 {
+            match p.at(rank * 8 + file) {
+                .None => empty += 1,
+                .Some(piece) => {
+                    if empty > 0 {
+                        out.push_byte(empty + '0')
+                        empty = 0
+                    }
+                    let letter: u8 = letter_of(piece.kind)
+                    out.push_byte(if piece.color == .White { letter - 32 } else { letter })
+                }
+            }
+        }
+        if empty > 0 { out.push_byte(empty + '0') }
+        if rank > 0 { out.push_byte('/') }
+    }
+    out.push_str(if p.turn == .White { " w " } else { " b " })
+    let rights: rules.Castling = p.castling
+    if rights.white_king { out.push_byte('K') }
+    if rights.white_queen { out.push_byte('Q') }
+    if rights.black_king { out.push_byte('k') }
+    if rights.black_queen { out.push_byte('q') }
+    if !(rights.white_king || rights.white_queen || rights.black_king || rights.black_queen) { out.push_byte('-') }
+    out.push_byte(' ')
+    match p.en_passant {
+        .Some(square) => write_square(square, mut out),
+        .None => out.push_byte('-'),
+    }
+    out.push_byte(' ')
+    out.push_u64(p.halfmoves.to_u64())
+    out.push_byte(' ')
+    out.push_u64(p.fullmoves.to_u64())
+}

@@ -1,0 +1,356 @@
+/// Iterative deepening alpha-beta. A port of `engine/src/search.rs`. Nothing here needs to
+/// be right for the engine to play legally, since the referee checks its answer.
+namespace chess
+
+const INFINITE: i32 = 32_000
+const MATE: i32 = 31_000
+/// Scores beyond this are mates, at most `MAX_PLY` away.
+const MATE_BOUND: i32 = 30_000
+const MAX_PLY: u64 = 100
+const TABLE_SIZE: u64 = 1_048_576
+
+/// Times are in nanoseconds.
+@derive(Copy)
+pub struct Limits {
+    depth: i32
+    nodes: u64
+    /// Don't start another depth after this long.
+    soft: Option<u64>
+    /// Give up in the middle of one after this long.
+    hard: Option<u64>
+}
+
+@derive(Copy, Eq)
+enum Bound {
+    Exact
+    Lower
+    Upper
+}
+
+@derive(Copy)
+struct Entry {
+    key: u64
+    best: Option<rules.Move>
+    score: i32
+    depth: i32
+    bound: Bound
+}
+
+/// Which `go` command this is, and the last one that was told to stop.
+pub struct Stop {
+    pub through: std.sync.Atomic<u64>
+}
+
+pub struct Searcher {
+    keys: Keys
+    table: Vec<Option<Entry>>
+    killers: Vec<[Option<rules.Move>; 2]>
+    history: Vec<i32> // By from and to squares.
+    path: Vec<u64>    // Hashes of the game's positions, and then of the line being searched.
+    nodes: u64
+    start: u64
+    limits: Limits
+    job: u64
+    stopped: bool
+}
+
+/// A mate score counts plies from the root, but the table has to count them
+/// from the stored position.
+priv fn to_table(score: i32, ply: u64) -> i32 {
+    if score > MATE_BOUND {
+        score + ply.to_i32()
+    } else if score < -MATE_BOUND {
+        score - ply.to_i32()
+    } else {
+        score
+    }
+}
+
+priv fn from_table(score: i32, ply: u64) -> i32 {
+    if score > MATE_BOUND {
+        score - ply.to_i32()
+    } else if score < -MATE_BOUND {
+        score + ply.to_i32()
+    } else {
+        score
+    }
+}
+
+priv fn is_tactical(position: rules.Position, mv: rules.Move) -> bool {
+    position.at(mv.to).is_some()
+        || mv.promotion == .Some(.Queen)
+        || (position.en_passant == .Some(mv.to) && position.holds(mv.from, position.turn, .Pawn))
+}
+
+priv fn empty_table() -> Vec<Option<Entry>> { Vec.filled<Option<Entry>>(TABLE_SIZE, .None) }
+
+priv fn empty_killers() -> Vec<[Option<rules.Move>; 2]> {
+    Vec.filled<[Option<rules.Move>; 2]>(MAX_PLY + 1, [.None; 2])
+}
+
+pub fn Searcher.new() -> Searcher {
+    Searcher {
+        keys: Keys.new(),
+        table: empty_table(),
+        killers: empty_killers(),
+        history: Vec.filled<i32>(4096, 0),
+        path: [],
+        nodes: 0,
+        start: 0,
+        limits: Limits { depth: 1, nodes: std.u64.MAX, soft: .None, hard: .None },
+        job: 0,
+        stopped: false,
+    }
+}
+
+pub fn Searcher.clear(mut s: Searcher) { s.table = empty_table() }
+
+/// The best move found, which is always legal, or `None` if there is none.
+/// `earlier` holds the game's positions before this one.
+pub fn Searcher.best_move(mut s: Searcher, position: rules.Position, earlier: [rules.Position], limits: Limits, job: u64, stop: Stop) -> Option<rules.Move> needs { std.sys.Stdio } fails { std.sys.IoError } {
+    s.start = std.perf.now_ns()
+    s.limits = limits
+    s.job = job
+    s.nodes = 0
+    s.stopped = false
+    s.killers = empty_killers()
+    s.history = Vec.filled<i32>(4096, 0)
+    s.path = []
+    for old in earlier { s.path.push(s.keys.hash(old)) }
+
+    let legal: Vec<rules.Move> = position.legal_moves()
+    if legal.is_empty() { return .None }
+    let best: rules.Move = legal[0]
+    let depth: i32 = 1
+    while depth <= limits.depth {
+        let score: i32 = s.search(position, depth, 0, -INFINITE, INFINITE, false, stop)
+        if s.stopped { break }
+        let line: Vec<rules.Move> = s.line(position, depth)
+        if !line.is_empty() { best = line[0] }
+        s.report(depth, score, line)?
+        if limits.soft is .Some(soft) {
+            if std.perf.now_ns() - s.start >= soft { break }
+        }
+        depth += 1
+    }
+    // The search is untrusted, so check its answer.
+    if position.is_legal(best) { .Some(best) } else { .Some(legal[0]) }
+}
+
+priv fn Searcher.report(s: Searcher, depth: i32, score: i32, line: [rules.Move]) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let millis: u64 = (std.perf.now_ns() - s.start) / 1_000_000
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    let nps: u64 = s.nodes * 1000 / std.num.max(millis, 1)
+    out.push_str("info depth $depth score ")
+    if score > MATE_BOUND {
+        out.push_str("mate ${(MATE - score + 1) / 2}")
+    } else if score < -MATE_BOUND {
+        out.push_str("mate -${(MATE + score) / 2}")
+    } else {
+        out.push_str("cp $score")
+    }
+    out.push_str(" nodes ${s.nodes} nps $nps time $millis pv")
+    for mv in line {
+        out.push_byte(' ')
+        rules.fen.write_move(mv, mut out)
+    }
+    out.push_byte('\n')
+    std.sys.Stdio.write_out(out)?
+}
+
+/// The expected line of play, read from the table.
+priv fn Searcher.line(s: Searcher, position: rules.Position, depth: i32) -> Vec<rules.Move> {
+    let line: Vec<rules.Move> = []
+    let here: rules.Position = position
+    while line.len() < depth.to_u64() {
+        let .Some(entry) = s.probe(s.keys.hash(here)) else { break }
+        let .Some(mv) = entry.best else { break }
+        let .Some(next) = here.play(mv) else { break }
+        line.push(mv)
+        here = next
+    }
+    line
+}
+
+priv fn Searcher.probe(s: Searcher, key: u64) -> Option<Entry> {
+    match s.table[key % TABLE_SIZE] {
+        .Some(entry) if entry.key == key => .Some(entry),
+        _ => .None,
+    }
+}
+
+priv fn Searcher.check_limits(mut s: Searcher, stop: Stop) {
+    if s.nodes >= s.limits.nodes { s.stopped = true }
+    if s.nodes % 1024 == 0 {
+        if stop.through.load(.SeqCst) >= s.job { s.stopped = true }
+        if s.limits.hard is .Some(hard) {
+            if std.perf.now_ns() - s.start >= hard { s.stopped = true }
+        }
+    }
+}
+
+/// Whether this position already occurred since the last irreversible move.
+priv fn Searcher.is_repetition(s: Searcher, key: u64, halfmoves: u32) -> bool {
+    let back: u64 = 2
+    while back <= halfmoves.to_u64() && back <= s.path.len() {
+        if s.path[s.path.len() - back] == key { return true }
+        back += 2
+    }
+    false
+}
+
+@derive(Copy)
+struct Scored {
+    score: i32
+    mv: rules.Move
+}
+
+priv fn Searcher.order(s: Searcher, position: rules.Position, mut moves: Vec<rules.Move>, first: Option<rules.Move>, ply: u64) {
+    let scored: Vec<Scored> = Vec.with_capacity<Scored>(moves.len())
+    for mv in moves {
+        let score: i32 = if first == .Some(mv) {
+            2_000_000
+        } else if is_tactical(position, mv) {
+            let taken: i32 = match position.at(mv.to) {
+                .Some(piece) => value(piece.kind),
+                .None => 100,
+            }
+            let mover: i32 = match position.at(mv.from) {
+                .Some(piece) => value(piece.kind),
+                .None => 0,
+            }
+            1_000_000 + taken * 10 - mover
+        } else if s.killers[ply][0] == .Some(mv) {
+            900_000
+        } else if s.killers[ply][1] == .Some(mv) {
+            800_000
+        } else {
+            s.history[mv.from.to_u64() * 64 + mv.to.to_u64()]
+        }
+        scored.push(Scored { score, mv })
+    }
+    scored.sort_by { a, b => b.score.cmp(a.score) }
+    moves.clear()
+    for it in scored { moves.push(it.mv) }
+}
+
+priv fn Searcher.search(mut s: Searcher, position: rules.Position, wanted: i32, ply: u64, floor: i32, beta: i32, just_passed: bool, stop: Stop) -> i32 {
+    let alpha: i32 = floor
+    let in_check: bool = position.in_check(position.turn)
+    let depth: i32 = if in_check { wanted + 1 } else { wanted }
+    if ply >= MAX_PLY { return evaluate(position) }
+    if depth <= 0 { return s.quiesce(position, ply, alpha, beta, stop) }
+    s.nodes += 1
+    s.check_limits(stop)
+    if s.stopped { return 0 }
+
+    let key: u64 = s.keys.hash(position)
+    if ply > 0 && (s.is_repetition(key, position.halfmoves) || is_dead_draw(position)) { return 0 }
+    let first: Option<rules.Move> = .None
+    if s.probe(key) is .Some(entry) {
+        first = entry.best
+        let score: i32 = from_table(entry.score, ply)
+        let enough: bool = match entry.bound {
+            .Exact => true,
+            .Lower => score >= beta,
+            .Upper => score <= alpha,
+        }
+        if ply > 0 && entry.depth >= depth && enough && position.halfmoves < 90 { return score }
+    }
+
+    // If passing is already good enough, some move surely is.
+    if ply > 0 && depth >= 3 && !just_passed && beta < MATE_BOUND && has_pieces(position) {
+        if position.pass() is .Some(passed) {
+            if evaluate(position) >= beta {
+                s.path.push(key)
+                let score: i32 = -s.search(passed, depth - 3, ply + 1, -beta, 1 - beta, true, stop)
+                s.path.truncate(s.path.len() - 1)
+                if s.stopped { return 0 }
+                if score >= beta { return beta }
+            }
+        }
+    }
+
+    let moves: Vec<rules.Move> = position.legal_moves()
+    if moves.is_empty() { return if in_check { ply.to_i32() - MATE } else { 0 } }
+    if ply > 0 && position.halfmoves >= 100 { return 0 }
+    s.order(position, mut moves, first, ply)
+
+    let original: i32 = alpha
+    let best: i32 = -INFINITE
+    let best_move: Option<rules.Move> = .None
+    s.path.push(key)
+    for index in 0..moves.len() {
+        let mv: rules.Move = moves[index]
+        let next: rules.Position = position.apply(mv)
+        let quiet: bool = !is_tactical(position, mv)
+        let score: i32 = 0
+        if index == 0 {
+            score = -s.search(next, depth - 1, ply + 1, -beta, -alpha, false, stop)
+        } else {
+            // Later moves are likely worse, so first only ask whether they
+            // beat alpha, and look less deeply at late quiet ones.
+            let less: i32 = if index >= 4 && depth >= 3 && quiet && !in_check { 1 } else { 0 }
+            score = -s.search(next, depth - 1 - less, ply + 1, -alpha - 1, -alpha, false, stop)
+            if score > alpha && (less > 0 || score < beta) {
+                score = -s.search(next, depth - 1, ply + 1, -beta, -alpha, false, stop)
+            }
+        }
+        if s.stopped { break }
+        if score > best {
+            best = score
+            best_move = .Some(mv)
+        }
+        alpha = std.num.max(alpha, score)
+        if alpha >= beta {
+            if quiet {
+                if s.killers[ply][0] != .Some(mv) {
+                    s.killers[ply][1] = s.killers[ply][0]
+                    s.killers[ply][0] = .Some(mv)
+                }
+                let slot: u64 = mv.from.to_u64() * 64 + mv.to.to_u64()
+                s.history[slot] = std.num.min(s.history[slot] + depth * depth, 700_000)
+            }
+            break
+        }
+    }
+    s.path.truncate(s.path.len() - 1)
+    if s.stopped { return 0 }
+
+    let bound: Bound = if best >= beta {
+        .Lower
+    } else if best > original {
+        .Exact
+    } else {
+        .Upper
+    }
+    s.table[key % TABLE_SIZE] = .Some(Entry { key, best: best_move, score: to_table(best, ply), depth, bound })
+    best
+}
+
+/// Follows captures until the position is quiet enough to evaluate.
+priv fn Searcher.quiesce(mut s: Searcher, position: rules.Position, ply: u64, floor: i32, beta: i32, stop: Stop) -> i32 {
+    s.nodes += 1
+    s.check_limits(stop)
+    if s.stopped { return 0 }
+    let still: i32 = evaluate(position)
+    if still >= beta || ply >= MAX_PLY { return still }
+    let alpha: i32 = std.num.max(floor, still)
+    let best: i32 = still
+    let moves: Vec<rules.Move> = []
+    let candidates: Vec<rules.Move> = position.candidate_moves()
+    for mv in candidates {
+        if is_tactical(position, mv) { moves.push(mv) }
+    }
+    s.order(position, mut moves, .None, ply)
+    for mv in moves {
+        let next: rules.Position = position.apply(mv)
+        if next.in_check(position.turn) { continue }
+        let score: i32 = -s.quiesce(next, ply + 1, -beta, -alpha, stop)
+        if s.stopped { return 0 }
+        best = std.num.max(best, score)
+        alpha = std.num.max(alpha, score)
+        if alpha >= beta { break }
+    }
+    best
+}

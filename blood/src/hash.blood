@@ -1,0 +1,67 @@
+/// Zobrist hashing, for the transposition table and for repetitions. A port of
+/// `engine/src/hash.rs`, with the same keys, so that both search the same tree.
+namespace chess
+
+pub struct Keys {
+    pieces: Vec<u64> // By color, kind and square.
+    castling: [u64; 4]
+    en_passant: [u64; 8]
+    black: u64
+}
+
+/// SplitMix64.
+priv fn next_key(mut state: u64) -> u64 {
+    state = state.wrapping_add(0x9e37_79b9_7f4a_7c15)
+    let z: u64 = state
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9)
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb)
+    z ^ (z >> 31)
+}
+
+pub fn Keys.new() -> Keys {
+    let state: u64 = 2026
+    let pieces: Vec<u64> = Vec.with_capacity<u64>(768)
+    for _ in 0..768u64 { pieces.push(next_key(mut state)) }
+    let castling: [u64; 4] = [0; 4]
+    for index in 0..4u64 { castling[index] = next_key(mut state) }
+    let en_passant: [u64; 8] = [0; 8]
+    for index in 0..8u64 { en_passant[index] = next_key(mut state) }
+    let black: u64 = next_key(mut state)
+    Keys { pieces, castling, en_passant, black }
+}
+
+priv fn index_of(kind: rules.Kind) -> u64 {
+    match kind {
+        .Pawn => 0,
+        .Knight => 1,
+        .Bishop => 2,
+        .Rook => 3,
+        .Queen => 4,
+        .King => 5,
+    }
+}
+
+pub fn Keys.hash(k: Keys, position: rules.Position) -> u64 {
+    let hash: u64 = 0
+    for square in 0..64u8 {
+        if position.at(square) is .Some(piece) {
+            let color: u64 = if piece.color == .White { 0 } else { 6 }
+            hash ^= k.pieces[(color + index_of(piece.kind)) * 64 + square.to_u64()]
+        }
+    }
+    let rights: rules.Castling = position.castling
+    if rights.white_king { hash ^= k.castling[0] }
+    if rights.white_queen { hash ^= k.castling[1] }
+    if rights.black_king { hash ^= k.castling[2] }
+    if rights.black_queen { hash ^= k.castling[3] }
+    // En passant only tells positions apart if a pawn stands ready to take.
+    if position.en_passant is .Some(square) {
+        let file: u8 = square % 8
+        let beside: u8 = if position.turn == .White { square - 8 } else { square + 8 }
+        let ready: bool = (file > 0 && position.holds(beside - 1, position.turn, .Pawn))
+            || (file < 7 && position.holds(beside + 1, position.turn, .Pawn))
+        if ready { hash ^= k.en_passant[file.to_u64()] }
+    }
+    if position.turn == .Black { hash ^= k.black }
+    hash
+}

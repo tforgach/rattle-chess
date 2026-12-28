@@ -1,0 +1,120 @@
+/// What stands where, and what it attacks. A port of `verified/board`, without its proofs.
+namespace board
+
+/// The squares from a1 to h1, then those of the next rank, up to h8.
+@derive(Copy)
+pub struct Board {
+    pub cells: [Option<shapes.Piece>; 64]
+}
+
+pub fn at(board: Board, s: shapes.Square) -> Option<shapes.Piece> {
+    board.cells[((s.rank - 1) * 8 + (s.file - 1)).to_u64()]
+}
+
+pub fn is_empty(board: Board, s: shapes.Square) -> bool {
+    match at(board, s) {
+        .None => true,
+        .Some(_) => false,
+    }
+}
+
+pub fn has_color(board: Board, s: shapes.Square, color: shapes.Color) -> bool {
+    match at(board, s) {
+        .None => false,
+        .Some(piece) => shapes.same_color(piece.color, color),
+    }
+}
+
+pub fn has_piece(board: Board, s: shapes.Square, color: shapes.Color, kind: shapes.Kind) -> bool {
+    match at(board, s) {
+        .None => false,
+        .Some(piece) => shapes.same_color(piece.color, color) && shapes.same_kind(piece.kind, kind),
+    }
+}
+
+/// Whether a piece on s would stand in the way from a to b
+priv fn blocks(board: Board, a: shapes.Square, b: shapes.Square, s: shapes.Square) -> bool {
+    shapes.between(a, b, s) && !is_empty(board, s)
+}
+
+priv fn is_blocked_on_file(board: Board, a: shapes.Square, b: shapes.Square, file: u8) -> bool {
+    let rank: u8 = 1
+    while rank <= 8 {
+        if blocks(board, a, b, shapes.Square { file, rank }) { return true }
+        rank += 1
+    }
+    false
+}
+
+/// Whether anything stands between a and b
+pub fn is_blocked(board: Board, a: shapes.Square, b: shapes.Square) -> bool {
+    let file: u8 = 1
+    while file <= 8 {
+        if is_blocked_on_file(board, a, b, file) { return true }
+        file += 1
+    }
+    false
+}
+
+pub fn clear_path(board: Board, a: shapes.Square, b: shapes.Square) -> bool { !is_blocked(board, a, b) }
+
+/// Whether the piece on a attacks b
+pub fn attacks(board: Board, a: shapes.Square, b: shapes.Square) -> bool {
+    match at(board, a) {
+        .None => false,
+        .Some(piece) => match piece.kind {
+            .Pawn => shapes.pawn_capture(piece.color, a, b),
+            .Knight => shapes.knight_jump(a, b),
+            .Bishop => shapes.diagonal(a, b) && clear_path(board, a, b),
+            .Rook => shapes.straight(a, b) && clear_path(board, a, b),
+            .Queen => (shapes.straight(a, b) || shapes.diagonal(a, b)) && clear_path(board, a, b),
+            .King => shapes.king_step(a, b),
+        },
+    }
+}
+
+priv fn attacks_as(board: Board, color: shapes.Color, a: shapes.Square, b: shapes.Square) -> bool {
+    has_color(board, a, color) && attacks(board, a, b)
+}
+
+priv fn attacked_by_on_file(board: Board, color: shapes.Color, b: shapes.Square, file: u8) -> bool {
+    let rank: u8 = 1
+    while rank <= 8 {
+        if attacks_as(board, color, shapes.Square { file, rank }, b) { return true }
+        rank += 1
+    }
+    false
+}
+
+/// Whether any piece of this color attacks the square
+pub fn attacked_by(board: Board, color: shapes.Color, b: shapes.Square) -> bool {
+    let file: u8 = 1
+    while file <= 8 {
+        if attacked_by_on_file(board, color, b, file) { return true }
+        file += 1
+    }
+    false
+}
+
+priv fn is_king_in_check(board: Board, color: shapes.Color, s: shapes.Square) -> bool {
+    has_piece(board, s, color, .King) && attacked_by(board, shapes.other(color), s)
+}
+
+priv fn in_check_on_file(board: Board, color: shapes.Color, file: u8) -> bool {
+    let rank: u8 = 1
+    while rank <= 8 {
+        if is_king_in_check(board, color, shapes.Square { file, rank }) { return true }
+        rank += 1
+    }
+    false
+}
+
+/// Whether this color's king is attacked
+pub fn in_check(board: Board, color: shapes.Color) -> bool {
+    let file: u8 = 1
+    while file <= 8 {
+        if in_check_on_file(board, color, file) { return true }
+        file += 1
+    }
+    false
+}

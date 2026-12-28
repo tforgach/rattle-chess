@@ -1,0 +1,60 @@
+/// Which squares are attacked. A port of `rules/src/attacks.rs`.
+namespace rules
+
+pub const KNIGHT_STEPS: [(i8, i8); 8] = [(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)]
+pub const ROOK_STEPS: [(i8, i8); 4] = [(0, 1), (1, 0), (0, -1), (-1, 0)]
+pub const BISHOP_STEPS: [(i8, i8); 4] = [(1, 1), (1, -1), (-1, -1), (-1, 1)]
+pub const ALL_STEPS: [(i8, i8); 8] = [(0, 1), (1, 0), (0, -1), (-1, 0), (1, 1), (1, -1), (-1, -1), (-1, 1)]
+
+/// Whether a `color` piece of this kind is one of these steps away.
+priv fn steps_to(p: Position, square: u8, steps: [(i8, i8)], color: Color, kind: Kind) -> bool {
+    for by in steps {
+        if step(square, by.0, by.1) is .Some(from) {
+            if p.holds(from, color, kind) { return true }
+        }
+    }
+    false
+}
+
+/// Whether the first piece along one of these lines is a `color` queen or
+/// a `color` piece of this kind.
+priv fn slides_to(p: Position, square: u8, steps: [(i8, i8)], color: Color, kind: Kind) -> bool {
+    for by in steps {
+        let here: u8 = square
+        while step(here, by.0, by.1) is .Some(next) {
+            if p.at(next) is .Some(piece) {
+                if piece.color == color && (piece.kind == kind || piece.kind == .Queen) { return true }
+                break
+            }
+            here = next
+        }
+    }
+    false
+}
+
+/// Whether any `by` piece attacks the square.
+pub fn Position.is_attacked(p: Position, square: u8, by: Color) -> bool {
+    let back: i8 = -by.forward()
+    let pawn_steps: [(i8, i8); 2] = [(-1, back), (1, back)]
+    steps_to(p, square, pawn_steps, by, .Pawn)
+        || steps_to(p, square, KNIGHT_STEPS, by, .Knight)
+        || steps_to(p, square, ALL_STEPS, by, .King)
+        || slides_to(p, square, ROOK_STEPS, by, .Rook)
+        || slides_to(p, square, BISHOP_STEPS, by, .Bishop)
+}
+
+pub fn Position.king_square(p: Position, color: Color) -> Option<u8> {
+    let square: u8 = 0
+    while square < 64 {
+        if p.holds(square, color, .King) { return .Some(square) }
+        square += 1
+    }
+    .None
+}
+
+pub fn Position.in_check(p: Position, color: Color) -> bool {
+    match p.king_square(color) {
+        .Some(square) => p.is_attacked(square, color.other()),
+        .None => false,
+    }
+}

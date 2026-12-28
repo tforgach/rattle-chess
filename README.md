@@ -28,6 +28,8 @@ The engine plays only what `verified/referee` approves. That crate is proved to 
 | `tools/coach.py` | The coach. It uses the `claude` command and its sign-in, so it needs [Claude Code](https://claude.com/claude-code) and counts towards your Claude plan. |
 | `tools/openings.json` | The opening lines, and why each move is played. |
 
+**On this branch:** `blood/` is the same engine in [Blood](https://github.com/anomalyco/blood), without proofs, and [`bench/`](bench/README.md) compares the speed of the two.
+
 ## Running
 
 ```sh

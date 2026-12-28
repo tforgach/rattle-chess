@@ -1,0 +1,209 @@
+/// Positions, moves, and whether a move is legal. A port of `verified/moves`, without its proofs.
+namespace moves
+
+/// Whether each side may still castle
+@derive(Copy)
+pub struct Rights {
+    pub white_king_side: bool
+    pub white_queen_side: bool
+    pub black_king_side: bool
+    pub black_queen_side: bool
+}
+
+@derive(Copy)
+pub struct Position {
+    pub board: board.Board
+    pub turn: shapes.Color
+    pub rights: Rights
+    /// The square that a pawn jumped over, if the last move was a pawn's two squares
+    pub jumped: Option<shapes.Square>
+}
+
+@derive(Copy)
+pub struct Move {
+    pub from_square: shapes.Square
+    pub to_square: shapes.Square
+    pub promotion: Option<shapes.Kind>
+}
+
+priv fn is_jumped(p: Position, s: shapes.Square) -> bool {
+    match p.jumped {
+        .None => false,
+        .Some(it) => shapes.same_square(it, s),
+    }
+}
+
+priv fn first_rank(color: shapes.Color) -> u8 {
+    match color {
+        .White => 1,
+        .Black => 8,
+    }
+}
+
+priv fn pawn_rank(color: shapes.Color) -> u8 {
+    match color {
+        .White => 2,
+        .Black => 7,
+    }
+}
+
+priv fn is_double_step(color: shapes.Color, a: shapes.Square, b: shapes.Square) -> bool {
+    a.file == b.file && a.rank == pawn_rank(color) && shapes.ahead(color, 2, a, b)
+}
+
+priv fn pawn_move(p: Position, a: shapes.Square, b: shapes.Square) -> bool {
+    (a.file == b.file && shapes.ahead(p.turn, 1, a, b) && board.is_empty(p.board, b))
+        || (is_double_step(p.turn, a, b) && board.clear_path(p.board, a, b) && board.is_empty(p.board, b))
+        || (shapes.pawn_capture(p.turn, a, b) && (board.has_color(p.board, b, shapes.other(p.turn)) || is_jumped(p, b)))
+}
+
+priv fn may_promote_to(kind: shapes.Kind) -> bool {
+    match kind {
+        .Pawn => false,
+        .King => false,
+        _ => true,
+    }
+}
+
+priv fn promotion_fits(p: Position, m: Move) -> bool {
+    let promotes: bool = board.has_piece(p.board, m.from_square, p.turn, .Pawn)
+        && m.to_square.rank == first_rank(shapes.other(p.turn))
+    match m.promotion {
+        .None => !promotes,
+        .Some(kind) => promotes && may_promote_to(kind),
+    }
+}
+
+priv fn may_castle(r: Rights, color: shapes.Color, king_side: bool) -> bool {
+    match color {
+        .White => if king_side { r.white_king_side } else { r.white_queen_side },
+        .Black => if king_side { r.black_king_side } else { r.black_queen_side },
+    }
+}
+
+priv fn is_safe(p: Position, s: shapes.Square) -> bool { !board.attacked_by(p.board, shapes.other(p.turn), s) }
+
+/// Castling on one side of the board, for a king and a rook on this rank
+priv fn castles_at(p: Position, king_side: bool, rook_file: u8, crosses: u8, goes_to: u8, rank: u8, a: shapes.Square, b: shapes.Square) -> bool {
+    let king: shapes.Square = shapes.Square { file: 5, rank }
+    let rook: shapes.Square = shapes.Square { file: rook_file, rank }
+    if !shapes.same_square(a, king) { return false }
+    if !shapes.same_square(b, shapes.Square { file: goes_to, rank }) { return false }
+    if !board.has_piece(p.board, king, p.turn, .King) { return false }
+    if !board.has_piece(p.board, rook, p.turn, .Rook) { return false }
+    if !may_castle(p.rights, p.turn, king_side) { return false }
+    if !board.clear_path(p.board, king, rook) { return false }
+    if !is_safe(p, king) { return false }
+    if !is_safe(p, shapes.Square { file: crosses, rank }) { return false }
+    if !is_safe(p, shapes.Square { file: goes_to, rank }) { return false }
+    true
+}
+
+priv fn castles_on(p: Position, king_side: bool, rook_file: u8, crosses: u8, goes_to: u8, a: shapes.Square, b: shapes.Square) -> bool {
+    castles_at(p, king_side, rook_file, crosses, goes_to, first_rank(p.turn), a, b)
+}
+
+priv fn castles(p: Position, a: shapes.Square, b: shapes.Square) -> bool {
+    castles_on(p, true, 8, 6, 7, a, b) || castles_on(p, false, 1, 4, 3, a, b)
+}
+
+/// The board with this on s instead
+priv fn put(on: board.Board, s: shapes.Square, piece: Option<shapes.Piece>) -> board.Board {
+    let cells: [Option<shapes.Piece>; 64] = on.cells
+    cells[((s.rank - 1) * 8 + (s.file - 1)).to_u64()] = piece
+    board.Board { cells }
+}
+
+/// The piece that moved, or what it became
+priv fn arrives(p: Position, m: Move) -> Option<shapes.Piece> {
+    match m.promotion {
+        .None => board.at(p.board, m.from_square),
+        .Some(kind) => .Some(shapes.Piece { color: p.turn, kind }),
+    }
+}
+
+priv fn is_en_passant(p: Position, a: shapes.Square, b: shapes.Square) -> bool {
+    board.has_piece(p.board, a, p.turn, .Pawn) && shapes.pawn_capture(p.turn, a, b) && is_jumped(p, b)
+}
+
+/// First the rook's part of castling, and then the king's
+priv fn after_rook(p: Position, a: shapes.Square, b: shapes.Square) -> board.Board {
+    if board.has_piece(p.board, a, p.turn, .King) && shapes.apart(a.file, b.file) == 2 {
+        let rook_from: u8 = if b.file <= 4 { 1 } else { 8 }
+        let rook_to: u8 = if b.file <= 4 { 4 } else { 6 }
+        let corner: shapes.Square = shapes.Square { file: rook_from, rank: a.rank }
+        let moved: board.Board = put(p.board, shapes.Square { file: rook_to, rank: a.rank }, board.at(p.board, corner))
+        return put(moved, corner, .None)
+    }
+    p.board
+}
+
+/// Then the pawn that en passant takes
+priv fn after_capture(p: Position, a: shapes.Square, b: shapes.Square) -> board.Board {
+    let next: board.Board = after_rook(p, a, b)
+    if is_en_passant(p, a, b) { return put(next, shapes.Square { file: b.file, rank: a.rank }, .None) }
+    next
+}
+
+pub fn board_after(p: Position, m: Move) -> board.Board {
+    let cleared: board.Board = after_capture(p, m.from_square, m.to_square)
+    let left: board.Board = put(cleared, m.from_square, .None)
+    put(left, m.to_square, arrives(p, m))
+}
+
+priv fn untouched(m: Move, s: shapes.Square) -> bool {
+    !shapes.same_square(s, m.from_square) && !shapes.same_square(s, m.to_square)
+}
+
+priv fn rights_after(r: Rights, m: Move) -> Rights {
+    let white: bool = untouched(m, shapes.Square { file: 5, rank: 1 })
+    let black: bool = untouched(m, shapes.Square { file: 5, rank: 8 })
+    Rights {
+        white_king_side: r.white_king_side && white && untouched(m, shapes.Square { file: 8, rank: 1 }),
+        white_queen_side: r.white_queen_side && white && untouched(m, shapes.Square { file: 1, rank: 1 }),
+        black_king_side: r.black_king_side && black && untouched(m, shapes.Square { file: 8, rank: 8 }),
+        black_queen_side: r.black_queen_side && black && untouched(m, shapes.Square { file: 1, rank: 8 }),
+    }
+}
+
+priv fn jumped_after(p: Position, m: Move) -> Option<shapes.Square> {
+    let a: shapes.Square = m.from_square
+    if board.has_piece(p.board, a, p.turn, .Pawn) && is_double_step(p.turn, a, m.to_square) {
+        let rank: u8 = match p.turn {
+            .White => 3,
+            .Black => 6,
+        }
+        return .Some(shapes.Square { file: a.file, rank })
+    }
+    .None
+}
+
+/// The position after a move
+pub fn after(p: Position, m: Move) -> Position {
+    Position {
+        board: board_after(p, m),
+        turn: shapes.other(p.turn),
+        rights: rights_after(p.rights, m),
+        jumped: jumped_after(p, m),
+    }
+}
+
+priv fn moves_like(p: Position, a: shapes.Square, b: shapes.Square) -> bool {
+    match board.at(p.board, a) {
+        .None => false,
+        .Some(piece) => match piece.kind {
+            .Pawn => pawn_move(p, a, b),
+            .King => board.attacks(p.board, a, b) || castles(p, a, b),
+            _ => board.attacks(p.board, a, b),
+        },
+    }
+}
+
+/// Whether the rules of chess allow the move
+pub fn legal(p: Position, m: Move) -> bool {
+    if !board.has_color(p.board, m.from_square, p.turn) { return false }
+    if board.has_color(p.board, m.to_square, p.turn) { return false }
+    if !moves_like(p, m.from_square, m.to_square) { return false }
+    if !promotion_fits(p, m) { return false }
+    !board.in_check(board_after(p, m), p.turn)
+}

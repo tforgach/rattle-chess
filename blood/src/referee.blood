@@ -1,0 +1,94 @@
+/// Follows a game by the rules, and has the last word on each move that the engine
+/// plays. A port of `verified/referee`, without its proofs.
+namespace referee
+
+/// The position after a move, or `None` if the move is illegal
+pub fn play(p: moves.Position, m: moves.Move) -> Option<moves.Position> {
+    if moves.legal(p, m) { return .Some(moves.after(p, m)) }
+    .None
+}
+
+/// The suggested move if it is legal, or else another legal move. It is `None`
+/// only if the rules allow no move at all.
+pub fn approve(p: moves.Position, suggestion: Option<moves.Move>) -> Option<moves.Move> {
+    if suggestion is .Some(m) {
+        if moves.legal(p, m) { return .Some(m) }
+    }
+    let all: Vec<moves.Move> = generate.legal_moves(p)
+    if all.len() == 0 { return .None }
+    .Some(all[0])
+}
+
+priv fn color(it: rules.Color) -> shapes.Color {
+    match it {
+        .White => .White,
+        .Black => .Black,
+    }
+}
+
+priv fn kind(it: rules.Kind) -> shapes.Kind {
+    match it {
+        .Pawn => .Pawn,
+        .Knight => .Knight,
+        .Bishop => .Bishop,
+        .Rook => .Rook,
+        .Queen => .Queen,
+        .King => .King,
+    }
+}
+
+priv fn plain_kind(it: shapes.Kind) -> rules.Kind {
+    match it {
+        .Pawn => .Pawn,
+        .Knight => .Knight,
+        .Bishop => .Bishop,
+        .Rook => .Rook,
+        .Queen => .Queen,
+        .King => .King,
+    }
+}
+
+priv fn square(it: u8) -> shapes.Square { shapes.Square { file: it % 8 + 1, rank: it / 8 % 8 + 1 } }
+
+priv fn plain_square(it: shapes.Square) -> u8 { (it.rank - 1) * 8 + (it.file - 1) }
+
+/// Between the plain engine's types and these, as `engine/src/judge.rs` does
+pub fn from_plain(mv: rules.Move) -> moves.Move {
+    let promotion: Option<shapes.Kind> = match mv.promotion {
+        .Some(it) => .Some(kind(it)),
+        .None => .None,
+    }
+    moves.Move { from_square: square(mv.from), to_square: square(mv.to), promotion }
+}
+
+pub fn to_plain(mv: moves.Move) -> rules.Move {
+    let promotion: Option<rules.Kind> = match mv.promotion {
+        .Some(it) => .Some(plain_kind(it)),
+        .None => .None,
+    }
+    rules.Move { from: plain_square(mv.from_square), to: plain_square(mv.to_square), promotion }
+}
+
+pub fn position(it: rules.Position) -> moves.Position {
+    let cells: [Option<shapes.Piece>; 64] = [.None; 64]
+    for at in 0..64u8 {
+        if it.at(at) is .Some(piece) {
+            cells[at.to_u64()] = .Some(shapes.Piece { color: color(piece.color), kind: kind(piece.kind) })
+        }
+    }
+    let jumped: Option<shapes.Square> = match it.en_passant {
+        .Some(at) => .Some(square(at)),
+        .None => .None,
+    }
+    moves.Position {
+        board: board.Board { cells },
+        turn: color(it.turn),
+        rights: moves.Rights {
+            white_king_side: it.castling.white_king,
+            white_queen_side: it.castling.white_queen,
+            black_king_side: it.castling.black_king,
+            black_queen_side: it.castling.black_queen,
+        },
+        jumped,
+    }
+}

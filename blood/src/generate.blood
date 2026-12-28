@@ -1,0 +1,55 @@
+/// The list of all legal moves. A port of `verified/generate`, without its proofs.
+namespace generate
+
+/// Adds the move if it is legal
+priv fn consider(p: moves.Position, m: moves.Move, mut out: Vec<moves.Move>) {
+    if moves.legal(p, m) { out.push(m) }
+}
+
+/// Adds the legal moves between two squares, of which there are several if a pawn promotes
+priv fn consider_all(p: moves.Position, a: shapes.Square, b: shapes.Square, mut out: Vec<moves.Move>) {
+    consider(p, moves.Move { from_square: a, to_square: b, promotion: .None }, mut out)
+    consider(p, moves.Move { from_square: a, to_square: b, promotion: .Some(.Queen) }, mut out)
+    consider(p, moves.Move { from_square: a, to_square: b, promotion: .Some(.Rook) }, mut out)
+    consider(p, moves.Move { from_square: a, to_square: b, promotion: .Some(.Bishop) }, mut out)
+    consider(p, moves.Move { from_square: a, to_square: b, promotion: .Some(.Knight) }, mut out)
+}
+
+priv fn to_file(p: moves.Position, a: shapes.Square, file: u8, mut out: Vec<moves.Move>) {
+    let rank: u8 = 1
+    while rank <= 8 {
+        consider_all(p, a, shapes.Square { file, rank }, mut out)
+        rank += 1
+    }
+}
+
+priv fn to_all(p: moves.Position, a: shapes.Square, mut out: Vec<moves.Move>) {
+    let file: u8 = 1
+    while file <= 8 {
+        to_file(p, a, file, mut out)
+        file += 1
+    }
+}
+
+priv fn from_file(p: moves.Position, file: u8, mut out: Vec<moves.Move>) {
+    let rank: u8 = 1
+    while rank <= 8 {
+        to_all(p, shapes.Square { file, rank }, mut out)
+        rank += 1
+    }
+}
+
+priv fn from_all(p: moves.Position, mut out: Vec<moves.Move>) {
+    let file: u8 = 1
+    while file <= 8 {
+        from_file(p, file, mut out)
+        file += 1
+    }
+}
+
+/// Every legal move, and nothing else. In Rattle this is proved; here it is tested.
+pub fn legal_moves(p: moves.Position) -> Vec<moves.Move> {
+    let out: Vec<moves.Move> = []
+    from_all(p, mut out)
+    out
+}

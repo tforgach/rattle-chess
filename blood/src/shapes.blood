@@ -1,0 +1,99 @@
+/// Pieces, squares and the shapes of moves. A port of `verified/shapes`, without its proofs.
+namespace shapes
+
+@derive(Copy)
+pub enum Color {
+    White
+    Black
+}
+
+@derive(Copy)
+pub enum Kind {
+    Pawn
+    Knight
+    Bishop
+    Rook
+    Queen
+    King
+}
+
+@derive(Copy)
+pub struct Piece {
+    pub color: Color
+    pub kind: Kind
+}
+
+/// A square of the board. Files a to h are 1 to 8, and so are the ranks.
+@derive(Copy)
+pub struct Square {
+    pub file: u8
+    pub rank: u8
+}
+
+pub fn other(color: Color) -> Color {
+    match color {
+        .White => .Black,
+        .Black => .White,
+    }
+}
+
+pub fn same_color(a: Color, b: Color) -> bool {
+    match (a, b) {
+        (.White, .White) => true,
+        (.Black, .Black) => true,
+        _ => false,
+    }
+}
+
+pub fn same_kind(a: Kind, b: Kind) -> bool {
+    match (a, b) {
+        (.Pawn, .Pawn) => true,
+        (.Knight, .Knight) => true,
+        (.Bishop, .Bishop) => true,
+        (.Rook, .Rook) => true,
+        (.Queen, .Queen) => true,
+        (.King, .King) => true,
+        _ => false,
+    }
+}
+
+pub fn same_square(a: Square, b: Square) -> bool { a.file == b.file && a.rank == b.rank }
+
+pub fn apart(x: u8, y: u8) -> u8 { if x < y { y - x } else { x - y } }
+
+pub fn straight(a: Square, b: Square) -> bool { !same_square(a, b) && (a.file == b.file || a.rank == b.rank) }
+
+pub fn diagonal(a: Square, b: Square) -> bool {
+    !same_square(a, b) && apart(a.file, b.file) == apart(a.rank, b.rank)
+}
+
+pub fn knight_jump(a: Square, b: Square) -> bool {
+    let files: u8 = apart(a.file, b.file)
+    let ranks: u8 = apart(a.rank, b.rank)
+    (files == 1 && ranks == 2) || (files == 2 && ranks == 1)
+}
+
+pub fn king_step(a: Square, b: Square) -> bool {
+    !same_square(a, b) && apart(a.file, b.file) <= 1 && apart(a.rank, b.rank) <= 1
+}
+
+/// Whether b is this many ranks ahead of a, as this color sees it
+pub fn ahead(color: Color, ranks: u8, a: Square, b: Square) -> bool {
+    match color {
+        .White => b.rank == a.rank + ranks,
+        .Black => a.rank == b.rank + ranks,
+    }
+}
+
+pub fn pawn_capture(color: Color, a: Square, b: Square) -> bool {
+    apart(a.file, b.file) == 1 && ahead(color, 1, a, b)
+}
+
+/// Whether s lies strictly between a and b, on the line that joins them
+pub fn between(a: Square, b: Square, s: Square) -> bool {
+    !same_square(s, a)
+        && !same_square(s, b)
+        && apart(a.file, s.file) + apart(s.file, b.file) == apart(a.file, b.file)
+        && apart(a.rank, s.rank) + apart(s.rank, b.rank) == apart(a.rank, b.rank)
+        && (straight(a, b) || diagonal(a, s))
+}

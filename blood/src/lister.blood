@@ -1,0 +1,25 @@
+/// Times `generate.legal_moves` and `moves.after`, the code that Rattle proves. The twin of
+/// `bench/lister.rs`. Each line of input is a depth and a FEN.
+namespace lister
+
+priv fn count(p: moves.Position, depth: u32) -> u64 {
+    let all: Vec<moves.Move> = generate.legal_moves(p)
+    if depth == 1 { return all.len() }
+    let total: u64 = 0
+    for m in all { total += count(moves.after(p, m), depth - 1) }
+    total
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.io.TooLong } {
+    let reader: std.io.StdinLineReader = std.io.StdinLineReader.new(std.io.Options.bounded(65_536))
+    while reader.next_line()? is .Some(line) {
+        let words: Vec<str> = rules.fen.words(line)
+        if words.len() < 3 { return }
+        let depth: u32 = (std.num.parse_u64(words[0]) ?? 1).to_u32()
+        let .Some(plain) = rules.fen.parse(words[1..]) else { return }
+        let p: moves.Position = referee.position(plain)
+        let start: u64 = std.perf.now_ns()
+        let nodes: u64 = count(p, depth)
+        std.sys.Stdio.write_out("nodes $nodes ns ${std.perf.now_ns() - start}\n")?
+    }
+}

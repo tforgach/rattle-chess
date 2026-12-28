@@ -1,0 +1,8 @@
+/// The engine of `rules/`, `verified/` and `engine/`, in Blood. See `bench/README.md`.
+Package {
+    name: "blood-chess"
+    src: "src"
+    entry: "chess.main"
+    toolchain: "0.0.25"
+    caps: [.Stdio, .Scheduler]
+}

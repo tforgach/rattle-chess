@@ -1,0 +1,143 @@
+/// Move generation: first the moves each piece can make, then only those that
+/// don't leave the mover's own king in check. A port of `rules/src/moves.rs`.
+namespace rules
+
+const PROMOTIONS: [Kind; 4] = [.Queen, .Knight, .Rook, .Bishop]
+
+priv fn push_steps(p: Position, from: u8, steps: [(i8, i8)], mut out: Vec<Move>) {
+    for by in steps {
+        if step(from, by.0, by.1) is .Some(to) {
+            let blocked: bool = match p.at(to) {
+                .Some(piece) => piece.color == p.turn,
+                .None => false,
+            }
+            if !blocked { out.push(Move { from, to, promotion: .None }) }
+        }
+    }
+}
+
+priv fn push_slides(p: Position, from: u8, steps: [(i8, i8)], mut out: Vec<Move>) {
+    for by in steps {
+        let here: u8 = from
+        while step(here, by.0, by.1) is .Some(to) {
+            if p.at(to) is .Some(piece) {
+                if piece.color != p.turn { out.push(Move { from, to, promotion: .None }) }
+                break
+            }
+            out.push(Move { from, to, promotion: .None })
+            here = to
+        }
+    }
+}
+
+priv fn push_pawn_move(p: Position, from: u8, to: u8, mut out: Vec<Move>) {
+    if rank_of(to) == p.turn.other().home_rank() {
+        for kind in PROMOTIONS {
+            out.push(Move { from, to, promotion: .Some(kind) })
+        }
+    } else {
+        out.push(Move { from, to, promotion: .None })
+    }
+}
+
+priv fn push_pawn(p: Position, from: u8, mut out: Vec<Move>) {
+    let forward: i8 = p.turn.forward()
+    if step(from, 0, forward) is .Some(one) {
+        if p.at(one).is_none() {
+            push_pawn_move(p, from, one, mut out)
+            let start_rank: u8 = if p.turn.home_rank() == 0 { 1 } else { 6 }
+            if rank_of(from) == start_rank {
+                if step(one, 0, forward) is .Some(two) {
+                    if p.at(two).is_none() { out.push(Move { from, to: two, promotion: .None }) }
+                }
+            }
+        }
+    }
+    let sides: [i8; 2] = [-1, 1]
+    for files in sides {
+        if step(from, files, forward) is .Some(to) {
+            let takes: bool = match p.at(to) {
+                .Some(piece) => piece.color != p.turn,
+                .None => p.en_passant == .Some(to),
+            }
+            if takes { push_pawn_move(p, from, to, mut out) }
+        }
+    }
+}
+
+/// Castling. The king may not be in check or pass through an attacked
+/// square. Landing on one is ruled out with the other illegal moves.
+priv fn push_castling(p: Position, mut out: Vec<Move>) {
+    let king: u8 = p.turn.home_rank() * 8 + 4
+    let enemy: Color = p.turn.other()
+    let king_side: bool = p.castling.king_side(p.turn) && p.at(king + 1).is_none() && p.at(king + 2).is_none()
+    let queen_side: bool = p.castling.queen_side(p.turn)
+        && p.at(king - 1).is_none()
+        && p.at(king - 2).is_none()
+        && p.at(king - 3).is_none()
+    if !(king_side || queen_side) || p.is_attacked(king, enemy) { return }
+    if king_side && !p.is_attacked(king + 1, enemy) {
+        out.push(Move { from: king, to: king + 2, promotion: .None })
+    }
+    if queen_side && !p.is_attacked(king - 1, enemy) {
+        out.push(Move { from: king, to: king - 2, promotion: .None })
+    }
+}
+
+/// The moves that pieces can make, ignoring the safety of the king.
+pub fn Position.candidate_moves(p: Position) -> Vec<Move> {
+    let out: Vec<Move> = Vec.with_capacity<Move>(48)
+    let from: u8 = 0
+    while from < 64 {
+        if p.at(from) is .Some(piece) {
+            if piece.color == p.turn {
+                match piece.kind {
+                    .Pawn => push_pawn(p, from, mut out),
+                    .Knight => push_steps(p, from, KNIGHT_STEPS, mut out),
+                    .Bishop => push_slides(p, from, BISHOP_STEPS, mut out),
+                    .Rook => push_slides(p, from, ROOK_STEPS, mut out),
+                    .Queen => push_slides(p, from, ALL_STEPS, mut out),
+                    .King => push_steps(p, from, ALL_STEPS, mut out),
+                }
+            }
+        }
+        from += 1
+    }
+    push_castling(p, mut out)
+    out
+}
+
+/// Exactly the legal moves.
+pub fn Position.legal_moves(p: Position) -> Vec<Move> {
+    let out: Vec<Move> = Vec.with_capacity<Move>(48)
+    let candidates: Vec<Move> = p.candidate_moves()
+    for mv in candidates {
+        if !p.apply(mv).in_check(p.turn) { out.push(mv) }
+    }
+    out
+}
+
+pub fn Position.is_legal(p: Position, mv: Move) -> bool {
+    let moves: Vec<Move> = p.legal_moves()
+    for legal in moves {
+        if legal == mv { return true }
+    }
+    false
+}
+
+/// The position after a move, or `None` if the move is illegal.
+pub fn Position.play(p: Position, mv: Move) -> Option<Position> {
+    if p.is_legal(mv) { .Some(p.apply(mv)) } else { .None }
+}
+
+/// The number of move sequences of this length.
+pub fn perft(p: Position, depth: u32) -> u64 {
+    if depth == 0 { return 1 }
+    let moves: Vec<Move> = p.legal_moves()
+    if depth == 1 { return moves.len() }
+    let total: u64 = 0
+    for mv in moves {
+        total += perft(p.apply(mv), depth - 1)
+    }
+    total
+}

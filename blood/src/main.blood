@@ -1,0 +1,184 @@
+/// A UCI chess engine: https://www.chessprogramming.org/UCI. A port of `engine/src/main.rs`.
+///
+/// One task reads commands, and another searches. Each `go` has a number, and `stop` stores
+/// the number of the last one in `Stop.through`, so a late `stop` can't end the next search.
+namespace chess
+
+const MAX_DEPTH: u64 = 64
+
+/// The position, those before it, and the referee's, which followed the same moves.
+struct Game {
+    position: rules.Position
+    earlier: Vec<rules.Position>
+    judge: moves.Position
+}
+
+struct Job {
+    game: Game
+    limits: Limits
+    number: u64
+    endless: bool
+}
+
+enum Order {
+    Go(Job)
+    Clear
+}
+
+priv fn start_game() -> Game {
+    let position: rules.Position = rules.Position.start()
+    Game { position, earlier: [], judge: referee.position(position) }
+}
+
+/// `position [startpos | fen ...] [moves ...]`
+priv fn parse_position(words: [str]) -> Option<Game> {
+    if words.len() == 0 { return .None }
+    let index: u64 = 0
+    while index < words.len() && words[index] != "moves" { index += 1 }
+    let game: Game = start_game()
+    if words[0] == "fen" {
+        let .Some(position) = rules.fen.parse(words[1..index]) else { return .None }
+        game.position = position
+        game.judge = referee.position(position)
+    } else if words[0] != "startpos" {
+        return .None
+    }
+    index += 1
+    while index < words.len() {
+        let .Some(mv) = rules.fen.parse_move(words[index]) else { return .None }
+        let .Some(judge) = referee.play(game.judge, referee.from_plain(mv)) else { return .None }
+        let .Some(next) = game.position.play(mv) else { return .None }
+        game.judge = judge
+        game.earlier.push(game.position)
+        game.position = next
+        index += 1
+    }
+    .Some(game)
+}
+
+/// The number after a word in a `go` command. Clocks can be negative.
+priv fn number(words: [str], name: str) -> Option<u64> {
+    for index in 1..words.len() {
+        if words[index - 1] == name {
+            let .Some(n) = (try std.num.parse_i64(words[index])).ok() else { return .None }
+            return .Some(std.num.max(n, 0).to_u64())
+        }
+    }
+    .None
+}
+
+priv fn parse_limits(words: [str], turn: rules.Color) -> Limits {
+    let limits: Limits = Limits { depth: MAX_DEPTH.to_i32(), nodes: std.u64.MAX, soft: .None, hard: .None }
+    if number(words, "depth") is .Some(depth) { limits.depth = std.num.clamp(depth, 1, MAX_DEPTH).to_i32() }
+    if number(words, "nodes") is .Some(nodes) { limits.nodes = nodes }
+    if number(words, "movetime") is .Some(millis) {
+        limits.hard = .Some(std.num.max(millis.saturating_sub(20), 1).saturating_mul(1_000_000))
+        return limits
+    }
+    let white: bool = turn == .White
+    if number(words, if white { "wtime" } else { "btime" }) is .Some(left) {
+        let bonus: u64 = number(words, if white { "winc" } else { "binc" }) ?? 0
+        let turns: u64 = std.num.clamp(number(words, "movestogo") ?? 30, 1, 30)
+        let most: u64 = std.num.max(std.num.min(left / 2, left.saturating_sub(50)), 1)
+        let target: u64 = std.num.min((left / turns).saturating_add(bonus / 4 * 3), most)
+        limits.soft = .Some((target / 2).saturating_mul(1_000_000))
+        limits.hard = .Some(std.num.min(target.saturating_mul(2), most).saturating_mul(1_000_000))
+    }
+    limits
+}
+
+priv fn say(line: str) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out("$line\n")? }
+
+/// Searches for each `go`, until the orders end.
+priv fn work(orders: std.sync.Channel<Order>, stop: Stop) needs { std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError } {
+    let searcher: Searcher = Searcher.new()
+    while (try orders.recv()).ok() is .Some(order) {
+        match order {
+            .Clear => searcher.clear(),
+            .Go(job) => {
+                let best: Option<rules.Move> = searcher.best_move(job.game.position, job.game.earlier, job.limits, job.number, stop)?
+                // UCI wants no answer to `go infinite` before `stop`.
+                while job.endless && stop.through.load(.SeqCst) < job.number { std.tasks.sleep(std.time.millis(5)) ?? () }
+                // Whatever the search found, only the referee's answer is played.
+                let suggestion: Option<moves.Move> = match best {
+                    .Some(mv) => .Some(referee.from_plain(mv)),
+                    .None => .None,
+                }
+                let out: std.bytes.Bytes = std.bytes.Bytes.new()
+                out.push_str("bestmove ")
+                match referee.approve(job.game.judge, suggestion) {
+                    .Some(mv) => rules.fen.write_move(referee.to_plain(mv), mut out),
+                    .None => out.push_str("0000"),
+                }
+                out.push_byte('\n')
+                std.sys.Stdio.write_out(out)?
+            }
+        }
+    }
+}
+
+/// Reads commands until `quit` or the end of input.
+priv fn listen(orders: std.sync.Channel<Order>, stop: Stop) needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.io.TooLong } {
+    defer std.sync.Channel.close(orders)
+    let reader: std.io.StdinLineReader = std.io.StdinLineReader.new(std.io.Options.bounded(1_048_576))
+    let game: Game = start_game()
+    let last: u64 = 0
+    let endless: bool = false
+    while reader.next_line()? is .Some(line) {
+        let words: Vec<str> = rules.fen.words(line)
+        if words.is_empty() { continue }
+        let command: str = words[0].clone()
+        if command == "uci" {
+            say("id name Blood Chess\nid author Travis\nuciok")?
+        } else if command == "isready" {
+            say("readyok")?
+        } else if command == "ucinewgame" {
+            stop.through.store(last, .SeqCst)
+            let _ = orders.send(.Clear)
+        } else if command == "position" {
+            match parse_position(words[1..]) {
+                .Some(now) => game = now,
+                .None => say("info string invalid position")?,
+            }
+        } else if command == "go" && words.len() == 3 && words[1] == "perft" {
+            if (try std.num.parse_u64(words[2])).ok() is .Some(depth) {
+                say("nodes ${rules.perft(game.position, depth.to_u32())}")?
+            }
+        } else if command == "go" {
+            stop.through.store(last, .SeqCst)
+            last += 1
+            endless = words.contains("infinite")
+            let limits: Limits = parse_limits(words, game.position.turn)
+            let _ = orders.send(.Go(Job { game: game.clone(), limits, number: last, endless }))
+        } else if command == "d" {
+            // Not part of UCI: the position and its legal moves, for tools/compare.py.
+            let out: std.bytes.Bytes = std.bytes.Bytes.new()
+            out.push_str("fen ")
+            rules.fen.write(game.position, mut out)
+            out.push_str("\nlegal")
+            let legal: Vec<rules.Move> = game.position.legal_moves()
+            for mv in legal {
+                out.push_byte(' ')
+                rules.fen.write_move(mv, mut out)
+            }
+            out.push_byte('\n')
+            std.sys.Stdio.write_out(out)?
+        } else if command == "stop" {
+            stop.through.store(last, .SeqCst)
+        } else if command == "quit" {
+            stop.through.store(last, .SeqCst)
+            return
+        }
+    }
+    // At the end of input, let a search with limits finish.
+    if endless { stop.through.store(last, .SeqCst) }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.io.TooLong } {
+    provide { std.tasks.PoolTasks } {
+        let orders: std.sync.Channel<Order> = std.sync.Channel.new<Order>(0)
+        defer std.sync.Channel.release(move orders)
+        let stop: Stop = Stop { through: std.sync.Atomic.new(0u64) }
+        let _ = all { work(orders, stop)?, listen(orders, stop)? }
+    }
+}
