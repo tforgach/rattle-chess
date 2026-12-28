@@ -1,0 +1,37 @@
+# Times the programs of bench/build.sh on real x86-64 computers, without Rosetta. They come
+# from a release, since building Rattle's compiler takes hours.
+name: bench
+on:
+  workflow_dispatch:
+  push:
+    branches: [blood-chess]
+    paths: [.github/workflows/bench.yml, bench/run.py]
+permissions:
+  contents: read
+jobs:
+  time:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5, 6] # GitHub picks each one's processor
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Get the programs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download blood-chess-programs --pattern bench-programs.tar.gz
+          echo "3d2d100e2b8f93a7c30b9c63092711fde8586c07e4430fb0c78596c2ce207b8a  bench-programs.tar.gz" | sha256sum -c
+          mkdir programs && tar -xzf bench-programs.tar.gz -C programs
+      - name: Time them
+        run: |
+          lscpu | grep "Model name"
+          python3 bench/run.py programs 11
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.machine }}
+          path: programs/results.json
